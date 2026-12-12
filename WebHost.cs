@@ -153,7 +153,7 @@ internal sealed partial class MainWindow {
             if(await browser.ExecuteScriptAsync("Boolean(Array.from(document.querySelectorAll('.note-item')).some(e=>e.innerText.includes('UX note')))")!="true")throw new IOException("Saved note missing from notebook.");
             result="PASS: Actual WebView2 ready handshake, idle overview, dashboard customization/add/reset, resource page unavailable state, updater controls, temperature and fan fixtures, four monitor styles, widget resizing, theme presets, native frame fallback, sidebar collapse/expand, rotation panel order, profile save/overwrite confirmation/load/undo and notes save. No worker launched.";exit=0;
         }catch(Exception ex){result="FAIL: "+ex.Message;}finally{window.Close();}};Application.Run(window);}File.WriteAllText(report,result+Environment.NewLine);return exit;}
-    private void SendNotes(string message=null){try{PostWeb(new{type="notes",notes=NotesStore.Read(),message});}catch(Exception ex){PostWeb(new{type="notesError",message=ex.Message});}}
+    private void SendNotes(string message=null,string savedId=null){try{PostWeb(new{type="notes",notes=NotesStore.Read(),message,savedId});}catch(Exception ex){PostWeb(new{type="notesError",message=ex.Message});}}
     private void PostWeb(object msg){if(!webReady||closing||web==null||web.CoreWebView2==null)return;try{web.CoreWebView2.PostWebMessageAsJson(wire.Serialize(msg));}catch(Exception ex){LocalStore.Log("web-message-error",ex.Message);}}
     private string WebId(GameRule r){return r==null?null:RuleKey(r);}
     private GameRule WebRule(string id){return all.FirstOrDefault(g=>WebId(g)==id)??queue.Items.Cast<GameRule>().FirstOrDefault(g=>WebId(g)==id);}
@@ -229,11 +229,11 @@ internal sealed partial class MainWindow {
         case "shuffle":var items=queue.Items.Cast<GameRule>().ToArray();int begin=ActiveQueueIndex()+1;var rng=new Random();RememberQueue();for(int i=items.Length-1;i>begin;i--){int j=rng.Next(begin,i+1);var tmp=items[i];items[i]=items[j];items[j]=tmp;}ReplaceQueue(items);queueChanged=true;break;
         case "undo":if(undoQueue.Count==0)throw new InvalidOperationException("Nothing to undo.");var snapshot=undoQueue.Peek();ReplaceQueue(snapshot.Items);RestoreQueueOptions(snapshot.Options);undoQueue.Pop();queueChanged=true;break;
         case "saveProfile":ProfileManager.Save(state,TextArg(m,"name"),queue.Items.Cast<GameRule>(),CurrentQueueOptions(),BoolArg(m,"overwrite"));profileResult="Saved queue";break;
-        case "loadProfile":if(rotation!=null)throw new InvalidOperationException("Stop rotation before replacing it with a profile.");string loadKey=ProfileManager.Find(state,TextArg(m,"name"))??throw new ArgumentException("Unknown profile");RememberQueue();ReplaceQueue(state.Profiles[loadKey]);if(state.DurationProfiles.TryGetValue(loadKey,out var dp))RestoreQueueOptions(dp);queueChanged=true;profileResult="Loaded "+loadKey;break;
+        case "loadProfile":if(rotation!=null)throw new InvalidOperationException("Stop rotation before replacing it with a profile.");string loadKey=ProfileManager.Find(state,TextArg(m,"name"))??throw new ArgumentException("Unknown profile");RememberQueue(true);ReplaceQueue(state.Profiles[loadKey]);if(state.DurationProfiles.TryGetValue(loadKey,out var dp))RestoreQueueOptions(dp);queueChanged=true;profileResult="Loaded "+loadKey;break;
         case "renameProfile":ProfileManager.Rename(state,TextArg(m,"name"),TextArg(m,"newName"));profileResult="Renamed profile";break;
         case "deleteProfile":ProfileManager.Delete(state,TextArg(m,"name"));profileResult="Deleted saved queue";break;
         case "notesRead":SendNotes();return;
-        case "notesSave":NotesStore.Save(TextArg(m,"id"),TextArg(m,"title"),TextArg(m,"body"),TextArg(m,"kind"),BoolArg(m,"resolved"));SendNotes("Note saved");return;
+        case "notesSave":string savedNoteId=NotesStore.Save(TextArg(m,"id"),TextArg(m,"title"),TextArg(m,"body"),TextArg(m,"kind"),BoolArg(m,"resolved"));SendNotes("Note saved",savedNoteId);return;
         case "notesDelete":NotesStore.Delete(TextArg(m,"id"));SendNotes("Note deleted");return;
         case "setting":bool v=BoolArg(m,"value");switch(TextArg(m,"key")){case "tray":trayOnMinimize.Checked=v;break;case "real":state.PauseForGames=v;break;case "discord":state.PauseWithoutDiscord=v;break;case "recovery":state.Recover=v;break;default:throw new ArgumentException("Unsupported setting.");}break;
         default:throw new ArgumentException("Unknown command.");}

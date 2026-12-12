@@ -16,15 +16,15 @@ internal static class NotesStore {
         if(notes==null||notes.Count>200||notes.Any(n=>n==null||!Guid.TryParseExact(n.id,"N",out _)||n.title==null||n.body==null||n.title.Length>120||n.body.Length>10000||!new[]{"Note","Bug","Idea"}.Contains(n.kind))||notes.Select(n=>n.id).Distinct().Count()!=notes.Count)throw new IOException("Notes could not be validated. Existing file was not overwritten.");
         return notes.OrderByDescending(n=>n.updatedUtc,StringComparer.Ordinal).ToList();
     }
-    internal static void Save(string id,string title,string body,string kind,bool resolved){
+    internal static string Save(string id,string title,string body,string kind,bool resolved){
         title=(title??"").Trim();body=body??"";
         if(title.Length>120||body.Length>10000||title.Length==0&&String.IsNullOrWhiteSpace(body)||!new[]{"Note","Bug","Idea"}.Contains(kind))throw new ArgumentException("Enter a note title or text within the size limits.");
         var notes=Read();var old=notes.FirstOrDefault(n=>n.id==id);
         if(!String.IsNullOrEmpty(id)&&old==null)throw new ArgumentException("Note no longer exists.");
         if(old==null&&notes.Count>=200)throw new ArgumentException("Maximum 200 notes.");
         if(old!=null)notes.Remove(old);
-        notes.Add(new ActivityNote{id=old?.id??Guid.NewGuid().ToString("N"),title=title,body=body,kind=kind,resolved=resolved,updatedUtc=DateTime.UtcNow.ToString("o")});
-        LocalStore.SaveAt(FilePath,Json().Serialize(notes));
+        string key=old?.id??Guid.NewGuid().ToString("N");notes.Add(new ActivityNote{id=key,title=title,body=body,kind=kind,resolved=resolved,updatedUtc=DateTime.UtcNow.ToString("o")});
+        string raw=Json().Serialize(notes);if(System.Text.Encoding.UTF8.GetByteCount(raw)>4*1024*1024)throw new IOException("Notebook storage limit reached. Export or remove older notes.");LocalStore.SaveAt(FilePath,raw);return key;
     }
     internal static void Delete(string id){var notes=Read();if(notes.RemoveAll(n=>n.id==id)!=1)throw new ArgumentException("Note not found.");LocalStore.SaveAt(FilePath,Json().Serialize(notes));}
     internal static void Test(List<string> report){
