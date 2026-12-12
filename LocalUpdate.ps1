@@ -247,17 +247,8 @@ try {
         if ($reportText -notmatch '(?m)^PASS:' -or $reportText -match '(?m)^FAIL:') { throw "Validation report did not pass: $report" }
     }
     if(Test-Path -LiteralPath (Join-Path $release 'UpdateWindow.ps1')){
-        $integrity=Join-Path $release 'SHA256-FILES.json'
-        if(!(Test-Path -LiteralPath $integrity)){throw 'Modern release integrity inventory missing.'}
-        $items=@(Get-Content -LiteralPath $integrity -Raw | ConvertFrom-Json)
-        $actual=@(Get-ChildItem -LiteralPath $release -Recurse -File | Where-Object {$_.FullName -ne $integrity})
-        if($items.Count -ne $actual.Count){throw 'Release file inventory count mismatch.'}
-        $seen=[Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
-        foreach($item in $items){
-            if($item.path -isnot [string] -or $item.path -match '(^[\\/]|:|(^|[\\/])\.\.?([\\/]|$))' -or !$seen.Add($item.path) -or $item.sha256 -cnotmatch '^[A-F0-9]{64}$'){throw 'Unsafe release inventory record.'}
-            $file=Join-Path $release $item.path
-            if(!(Test-Path -LiteralPath $file -PathType Leaf) -or (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash -cne $item.sha256){throw "Release integrity check failed: $($item.path)"}
-        }
+        . (Join-Path $PSScriptRoot 'ReleaseInventory.ps1')
+        Test-ActivityInventory -Directory $release
         Write-Host 'Complete staged release file inventory verified.'
     }
     $entry = [pscustomobject]@{directory=$commit+'-'+[guid]::NewGuid().ToString('N');commit=$commit;version=$version;sequence=$sequence}
