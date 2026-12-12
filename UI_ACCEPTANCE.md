@@ -2,7 +2,7 @@
 This is a validation candidate, not a stable release. Uses the same locked dependencies and worker as the previously accepted modern host.
 
 ## Automated gate
-- Deterministic visual helpers: text/button contrast, metric color contrast, zero/missing sensor formatting, and resize span bounds (7,789 assertions).
+- Deterministic visual helpers: text/button contrast, metric color contrast, zero/missing sensor formatting, and resize span bounds (8,221 assertions).
 - Real Windows WebView2 smoke: synthetic test-only CPU/GPU temperatures, zero fan RPM, four monitor presentation modes, widget width/height changes, theme presets, integrated/native frame fallback. It must pass before activation.
 - Existing native worker, storage, dependency, release integrity and signing regressions remain in the build.
 

@@ -28,10 +28,10 @@ function themeVars(t,dark){
  const tint=hsl(sh,dark?.38:.52,dark?.20:.80);
  const canvas=mix(base,tint,ti*(oled?.18:.36)),surface=mix(panel,tint,ct*(oled?.25:.48)),soft=mix(raised,tint,ct*.45);
  const surfaces=[canvas,surface,soft];
- const accent=safeColor(h,.64,dark?.72:.36,surfaces),solid=hsl(h,.63,dark?.38:.39),on=ratio(solid,[1,1,1])>=ratio(solid,[0,0,0])?'#ffffff':'#000000';
+ const accentSoft=mix(surface,hsl(h,.55,dark?.54:.60),dark?.20:.14),accent=safeColor(h,.64,dark?.72:.36,[...surfaces,accentSoft]),solid=hsl(h,.63,dark?.38:.39),on=ratio(solid,[1,1,1])>=ratio(solid,[0,0,0])?'#ffffff':'#000000';
  const muted=safeColor(sh,.10,dark?.72:.40,surfaces);
  const palette=t.resourcePalette==='accent'?[h,h,h,h]:t.resourcePalette==='soft'?[218,275,168,188]:[218,271,162,188];
- const out={'--accent':accent,'--accent-solid':rgb(solid),'--on-accent':on,'--accent-soft':rgb(mix(surface,hsl(h,.55,dark?.54:.60),dark?.20:.14)),'--canvas':rgb(canvas),'--surface':rgb(surface),'--soft':rgb(soft),'--line':rgb(mix(surface,parse(dark?'#697383':'#98a2b3'),dark?.33:.22)),'--fg':dark?'#f2f4f7':'#20242c','--muted':muted,'--green':safeColor(153,.52,dark?.70:.30,surfaces),'--red':safeColor(2,.64,dark?.76:.39,surfaces),'--font':t.font==='Georgia'?'Georgia, serif':t.font==='Arial'?'Arial, sans-serif':'"Segoe UI Variable", "Segoe UI", system-ui, sans-serif','--scale':clamp(Number(t.text)||100,90,120)/100,'--space':t.density==='Compact'?'12px':'18px'};
+ const out={'--accent':accent,'--accent-solid':rgb(solid),'--on-accent':on,'--accent-soft':rgb(accentSoft),'--canvas':rgb(canvas),'--surface':rgb(surface),'--soft':rgb(soft),'--line':rgb(mix(surface,parse(dark?'#697383':'#98a2b3'),dark?.33:.22)),'--fg':dark?'#f2f4f7':'#20242c','--muted':muted,'--green':safeColor(153,.52,dark?.70:.30,surfaces),'--red':safeColor(2,.64,dark?.76:.39,surfaces),'--font':t.font==='Georgia'?'Georgia, serif':t.font==='Arial'?'Arial, sans-serif':'"Segoe UI Variable", "Segoe UI", system-ui, sans-serif','--scale':clamp(Number(t.text)||100,90,120)/100,'--space':t.density==='Compact'?'12px':'18px'};
  ['cpu','ram','gpu','vram'].forEach((k,i)=>out['--metric-'+k]=safeColor(palette[i],t.resourcePalette==='soft'?.43:.62,dark?.69:.39,surfaces,3.5));
  return out;
 }

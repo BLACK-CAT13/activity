@@ -86,11 +86,14 @@ internal sealed partial class MainWindow {
             // Verify both height and width changes, with all display modes in the actual dashboard.
             foreach(string style in new[]{"compact","rings","details","history"}){
                 await browser.ExecuteScriptAsync("(()=>{let s=document.querySelector('[data-widget=resources] [aria-label=\"Monitor style\"]');s.value='"+style+"';s.dispatchEvent(new Event('change',{bubbles:true}));})()");
-                foreach(string key in new[]{"ArrowLeft","ArrowLeft","ArrowLeft","ArrowUp","ArrowUp","ArrowUp","ArrowUp","ArrowUp","ArrowRight","ArrowRight","ArrowRight","ArrowDown","ArrowDown","ArrowDown","ArrowDown","ArrowDown"}){
+                foreach(string key in Enumerable.Repeat("ArrowLeft",9).Concat(Enumerable.Repeat("ArrowUp",6))){
                     await browser.ExecuteScriptAsync("document.querySelector('[aria-label=\"Resize System resources\"]').dispatchEvent(new KeyboardEvent('keydown',{key:'"+key+"',bubbles:true,cancelable:true}))");
                 }
                 await Task.Delay(180);
                 if(await browser.ExecuteScriptAsync("Boolean(document.querySelector('[data-widget=resources] .style-"+style+"')&&Array.from(document.querySelectorAll('[data-widget=resources] .monitor-card')).every(e=>e.scrollWidth<=e.clientWidth+3))")!="true")throw new IOException("Dashboard monitor layout/style regression: "+style);
+                foreach(string key in Enumerable.Repeat("ArrowRight",9).Concat(Enumerable.Repeat("ArrowDown",6))){await browser.ExecuteScriptAsync("document.querySelector('[aria-label=\"Resize System resources\"]').dispatchEvent(new KeyboardEvent('keydown',{key:'"+key+"',bubbles:true,cancelable:true}))");}
+                await Task.Delay(150);
+                if(await browser.ExecuteScriptAsync("Array.from(document.querySelectorAll('[data-widget=resources] .monitor-card')).every(e=>e.scrollWidth<=e.clientWidth+3)")!="true")throw new IOException("Expanded monitor layout regression: "+style);
             }
             await browser.ExecuteScriptAsync("Array.from(document.querySelectorAll('button')).find(b=>b.getAttribute('aria-label')==='Appearance').click()");
             await Task.Delay(200);

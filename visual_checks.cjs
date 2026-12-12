@@ -7,6 +7,7 @@ for(const mode of ['Light','Dark','OLED'])for(const hue of [0,35,60,120,174,210,
   const r=ratio(parse(v[fg]),parse(v[bg]));min=Math.min(min,r);assert(r>=4.5,fg+' against '+bg+' '+r);checks++;
  }
  assert(ratio(parse(v['--on-accent']),parse(v['--accent-solid']))>=4.5);checks++;
+ assert(ratio(parse(v['--accent']),parse(v['--accent-soft']))>=4.5);checks++;
  for(const k of ['cpu','ram','gpu','vram'])for(const bg of ['--surface','--soft']){assert(ratio(parse(v['--metric-'+k]),parse(v[bg]))>=3);checks++;}
 }
 assert.equal(secondary('cpu',{cpuTemp:51}),'51°C');
