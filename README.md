@@ -1,3 +1,7 @@
+# Activity 5.3 preview
+
+This is an unmerged Windows validation candidate. See [V5_3_ACCEPTANCE.md](V5_3_ACCEPTANCE.md) and [LOCAL_UPDATES.md](LOCAL_UPDATES.md) before using INSTALL_PREVIEW.cmd. Existing managed installation and user data are preserved; the staged build must pass native tests before activation. No stable update manifest is published yet.
+
 # Activity — repository bootstrap
 
 This is the v5.2 source baseline with visible branding changed to Activity and an initial Windows CI workflow. It is not the v5.3 feature release. The native worker, engine behavior, existing data paths, executable filename and mutex are intentionally preserved during initial CI validation. Historical documentation below uses the old project name.

@@ -15,11 +15,14 @@ public sealed class ActivityRecord {
     public string Id {get;set;} public string Name {get;set;} public DateTime StartedUtc {get;set;}
     public DateTime? EndedUtc {get;set;} public string Result {get;set;}
 }
+public sealed class DurationProfile { public int Min=60,Max=180; public bool Enabled,Reroll; }
 public sealed class Preferences {
     public List<GameRule> Queue = new List<GameRule>(); public List<string> Favorites = new List<string>();
     public Dictionary<string,string> Compatibility = new Dictionary<string,string>();
     public List<ActivityRecord> History = new List<ActivityRecord>();
     public Dictionary<string,List<GameRule>> Profiles = new Dictionary<string,List<GameRule>>();
+    public Dictionary<string,DurationProfile> DurationProfiles = new Dictionary<string,DurationProfile>();
+    public int RandomMin=60, RandomMax=180; public int ResourceSeconds=1; public bool RandomDurations, RerollDurations;
     public int DefaultMinutes = 120; public bool Repeat = true, Tray = true, Recover = true, PauseForGames = true, PauseWithoutDiscord = true;
     public string Theme = "Light", Accent = "Indigo"; public int Hue = -1, Tint = 40, TextScale = 100;
 }
@@ -34,10 +37,10 @@ internal static class LocalStore {
     public static Preferences Decode(string raw) {
         var p=Serializer().Deserialize<Preferences>(raw); if(p==null) throw new InvalidDataException("Empty settings");
         p.Queue=(p.Queue ?? new List<GameRule>()).Where(g=>g!=null && !String.IsNullOrEmpty(g.Name) && ValidId(g.Id) && Catalogue.SafePath(g.Path)!=null && g.Minutes>=0 && g.Minutes<=1440).GroupBy(g=>g.Id).Select(g=>g.First()).Take(1000).ToList();
-        p.Profiles=p.Profiles ?? new Dictionary<string,List<GameRule>>();
+        p.Profiles=p.Profiles ?? new Dictionary<string,List<GameRule>>(); p.DurationProfiles=p.DurationProfiles??new Dictionary<string,DurationProfile>();
         p.Favorites=(p.Favorites ?? new List<string>()).Where(ValidId).Distinct().ToList();
         p.Compatibility=p.Compatibility ?? new Dictionary<string,string>(); p.History=(p.History ?? new List<ActivityRecord>()).Where(h=>h!=null).Take(5000).ToList();
-        p.Hue=Math.Max(-1,Math.Min(359,p.Hue));p.Tint=Math.Max(0,Math.Min(100,p.Tint));p.TextScale=Math.Max(90,Math.Min(120,p.TextScale));p.DefaultMinutes=Math.Max(1,Math.Min(1440,p.DefaultMinutes)); return p;
+        p.Hue=Math.Max(-1,Math.Min(359,p.Hue));p.Tint=Math.Max(0,Math.Min(100,p.Tint));p.TextScale=Math.Max(90,Math.Min(120,p.TextScale));p.DefaultMinutes=Math.Max(1,Math.Min(1440,p.DefaultMinutes)); if(p.ResourceSeconds!=1&&p.ResourceSeconds!=2&&p.ResourceSeconds!=5)p.ResourceSeconds=1; p.RandomMin=Math.Max(1,Math.Min(1440,p.RandomMin));p.RandomMax=Math.Max(p.RandomMin,Math.Min(1440,p.RandomMax)); return p;
     }
     public static bool ValidId(string id) { return !String.IsNullOrEmpty(id) && id.Length<=25 && id.All(c=>c>='0'&&c<='9'); }
     public static bool ValidIcon(string hash) { return !String.IsNullOrEmpty(hash) && hash.Length>=16 && hash.Length<=64 && hash.All(c=>Uri.IsHexDigit(c)); }

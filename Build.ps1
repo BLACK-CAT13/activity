@@ -7,7 +7,7 @@ $source = $root
 $npm = Get-Command npm.cmd -ErrorAction SilentlyContinue
 if (-not $npm) { throw 'Node.js LTS (including npm) is required for the first build. Install from https://nodejs.org/ and reopen the terminal.' }
 Push-Location (Join-Path $root 'ui')
-try { & npm.cmd install --no-audit --no-fund; if ($LASTEXITCODE -ne 0) { throw 'Frontend dependency install failed.' }; & npm.cmd run build; if ($LASTEXITCODE -ne 0) { throw 'Frontend build failed.' } } finally { Pop-Location }
+try { & node.exe (Join-Path $root 'search_checks.cjs'); if ($LASTEXITCODE -ne 0) { throw 'Fuzzy search regression tests failed.' }; if (Test-Path -LiteralPath 'package-lock.json') { & npm.cmd ci --no-audit --no-fund } else { & npm.cmd install --no-audit --no-fund }; if ($LASTEXITCODE -ne 0) { throw 'Frontend dependency install failed.' }; & npm.cmd run build; if ($LASTEXITCODE -ne 0) { throw 'Frontend build failed.' } } finally { Pop-Location }
 $out = Join-Path $root 'release'
 New-Item -ItemType Directory -Path $out -Force | Out-Null
 $build = Join-Path $env:TEMP ('GAL-build-' + [guid]::NewGuid().ToString('N'))
@@ -32,12 +32,13 @@ try {
     & $csc /nologo /target:winexe /platform:x64 /optimize+ /codepage:65001 "/out:$worker" /reference:System.Windows.Forms.dll (Join-Path $source 'Worker.cs')
     if ($LASTEXITCODE -ne 0) { throw 'Worker compilation failed.' }
     Write-Host 'Compiling WebView2 desktop host with embedded worker...'
-    & $csc /nologo /target:winexe /platform:x64 /optimize+ /codepage:65001 "/out:$launcher" "/resource:$worker,GAL.Worker" /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll /reference:System.Core.dll (Join-Path $source 'Launcher.cs') (Join-Path $source 'Extras.cs') (Join-Path $source 'Modern.cs') (Join-Path $source 'WebHost.cs') (Join-Path $source 'Upgrade.cs') "/reference:$core" "/reference:$forms"
+    & $csc /nologo /target:winexe /platform:x64 /optimize+ /codepage:65001 "/out:$launcher" "/win32icon:$root\Activity.ico" "/resource:$worker,GAL.Worker" /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll /reference:System.Core.dll (Join-Path $source 'Launcher.cs') (Join-Path $source 'Extras.cs') (Join-Path $source 'Modern.cs') (Join-Path $source 'WebHost.cs') (Join-Path $source 'Upgrade.cs') (Join-Path $source 'Resources.cs') "/reference:$core" "/reference:$forms"
     if ($LASTEXITCODE -ne 0) { throw 'Launcher compilation failed.' }
     Write-Host 'Running native Windows self-test (a neutral test window will open briefly)...'
     $report = Join-Path $out 'self-test.txt'
     if (Test-Path -LiteralPath $report) { Remove-Item -LiteralPath $report }
-    $p = Start-Process -FilePath $launcher -ArgumentList ('--self-test "' + $report + '"') -Wait -PassThru
+    $p = Start-Process -FilePath $launcher -ArgumentList ('--self-test "' + $report + '"') -PassThru
+    if (!$p.WaitForExit(120000)) { Stop-Process -Id $p.Id -Force; throw 'Native self-test timed out.' }
     if (Test-Path -LiteralPath $report) { Get-Content -LiteralPath $report }
     if ($p.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $report)) { throw 'Native self-test failed; inspect release/self-test.txt.' }
     $final = Join-Path $out 'GameActivityLab.exe'
@@ -53,6 +54,7 @@ try {
     if (!$smoke.WaitForExit(60000)) { Stop-Process -Id $smoke.Id -Force; throw 'WebView2 smoke test timed out.' }
     if (Test-Path -LiteralPath $webReport) { Get-Content -LiteralPath $webReport }
     if ($smoke.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $webReport)) { throw 'WebView2 smoke test failed; inspect release/web-smoke.txt and confirm runtime installation.' }
+    Copy-Item -LiteralPath (Join-Path $root 'LocalUpdate.ps1') -Destination $out -Force
     Get-FileHash -LiteralPath $final -Algorithm SHA256 | Format-List | Out-String | Set-Content -LiteralPath (Join-Path $out 'SHA256.txt')
     Write-Host "Build passed: $final"
 } finally {

@@ -1,0 +1,15 @@
+const assert=require('node:assert/strict');
+const {fuzzyScore}=require('./ui/fuzzy.js');
+const cyber={name:'Cyberpunk 2077',genre:'Action RPG',publisher:'CD Projekt',year:2020};
+const bo={name:'Call of Duty: Black Ops 6',aliases:'Black Ops 6'};
+const gta={name:'Grand Theft Auto V'};
+assert(fuzzyScore(cyber,'cyberpnk')>0);
+assert(fuzzyScore(cyber,'2077 cyberpunk')>0);
+assert(fuzzyScore(bo,'BO6')>0);
+assert(fuzzyScore(gta,'GTA 5')>0);
+assert(fuzzyScore(cyber,'action 2020')>0);
+assert.equal(fuzzyScore(cyber,'unrelated garden simulator'),0);
+assert(fuzzyScore(cyber,'cyberpunk 2077')>fuzzyScore(cyber,'cyberpnk'));
+assert(fuzzyScore({name:'原神'},'原神')>0);
+assert.equal(fuzzyScore(cyber,'原神'),0);
+console.log('PASS: nine deterministic fuzzy search assertions');

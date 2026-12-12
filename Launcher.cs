@@ -16,7 +16,7 @@ using System.Windows.Forms;
 public sealed class GameRule
 {
     public string Name, Id, Path, Aliases, Icon, SteamId;
-    public int Minutes; public bool IsLauncher;
+    public int Minutes; public bool IsLauncher, DurationLocked;
     public GameRule Copy() { return (GameRule)MemberwiseClone(); }
     public override string ToString() { return Name + "  |  " + Path; }
 }
@@ -182,6 +182,8 @@ internal sealed partial class MainWindow : Form
     private double progressFraction;
     private static Color CanvasColor = Color.FromArgb(17, 20, 28), SurfaceColor = Color.FromArgb(26, 31, 43), InputColor = Color.FromArgb(34, 40, 55), TextColor = Color.FromArgb(237, 240, 248), MutedColor = Color.FromArgb(161, 173, 192), AccentColor = Color.FromArgb(88, 101, 242), GreenColor = Color.FromArgb(94, 211, 157);
     private RotationPlan rotation;
+    private bool queueFinished;
+    private readonly Random durationRng=new Random();
     private string rotationNote = "Rotation off. Add at least two games.";
     private readonly CheckBox trayOnMinimize = new CheckBox();
     private readonly NotifyIcon tray = new NotifyIcon();
@@ -264,7 +266,7 @@ internal sealed partial class MainWindow : Form
         rotationActions.Controls.Add(beginRotation, 0, 0); rotationActions.Controls.Add(nextGame, 1, 0); rotationBox.Controls.Add(rotationActions, 0, 7);
         StyleLabel(catalogStatus, MutedColor); catalogStatus.Font = new Font("Segoe UI", 9); catalogStatus.AutoEllipsis = true; catalogStatus.Text = "Built-in BO6 rule (offline). Refresh for the full live catalogue."; shell.Controls.Add(catalogStatus, 0, 2);
         var tip = new ToolTip(); tip.SetToolTip(search, "Search game title, alias, application ID or executable path"); tip.SetToolTip(refresh, "Download the live game catalogue"); tip.SetToolTip(progressTrack, "Elapsed fraction of the current rotation interval");
-        tray.Icon = SystemIcons.Application; tray.Text = "Activity"; tray.Visible = false;
+        Icon = System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath) ?? SystemIcons.Application; tray.Icon = Icon; tray.Text = "Activity"; tray.Visible = false;
         var menu = new ContextMenuStrip(); menu.Items.Add("Open launcher", null, delegate { RestoreLauncher(); }); menu.Items.Add("Next game", null, delegate { if (rotation != null && suspendedRule == null) SwitchGame(); }); menu.Items.Add("Stop activity / rotation", null, delegate { StopAll(); }); menu.Items.Add("Exit", null, delegate { Close(); }); tray.ContextMenuStrip = menu; tray.DoubleClick += delegate { RestoreLauncher(); };
         Resize += delegate { if (WindowState == FormWindowState.Minimized && trayOnMinimize.Checked) { tray.Visible = true; Hide(); } };
         FormClosing += OnClosing;
@@ -372,6 +374,8 @@ internal sealed partial class MainWindow : Form
     {
         if (session != null || rotation != null || suspendedRule != null || queue.Items.Count < 2) return;
         try {
+            queueFinished=false;
+            if(state.RandomDurations) RandomizeDurations(0,null,state.RandomMin,state.RandomMax);
             rotation = new RotationPlan(queue.Items.Cast<GameRule>(), TimeSpan.FromMinutes((double)minutes.Value), loopQueue.Checked);
             recoveryAttempts=0; session = Launch(rotation.Current);
             rotation.MarkStarted(DateTime.UtcNow);
@@ -389,8 +393,9 @@ internal sealed partial class MainWindow : Form
     {
         if (session == null || !session.Running) { CancelRotation("Rotation stopped: worker exited unexpectedly."); UpdateSession(); UpdateRotationUI(); return; }
         endReason = "Rotation switch"; if (!StopSession()) { CancelRotation("Rotation stopped: previous worker cleanup failed. Use Stop to retry."); UpdateRotationUI(); return; }
-        if (!rotation.Advance()) { CancelRotation("Rotation completed; all workers stopped."); UpdateSession(); UpdateRotationUI(); return; }
+        if (!rotation.Advance()) { queueFinished=true; CancelRotation("Rotation completed; all workers stopped."); UpdateSession(); UpdateRotationUI(); return; }
         try {
+            if(ActiveQueueIndex()==0 && state.RandomDurations && state.RerollDurations){RandomizeDurations(0,null,state.RandomMin,state.RandomMax); rotation.Edit(queue.Items.Cast<GameRule>(),TimeSpan.FromMinutes((double)minutes.Value),loopQueue.Checked);}
             recoveryAttempts=0; session = Launch(rotation.Current);
             rotation.MarkStarted(DateTime.UtcNow);
         } catch (Exception ex) { CancelRotation("Rotation stopped: next worker failed: " + ex.Message); }
@@ -399,7 +404,7 @@ internal sealed partial class MainWindow : Form
     private void CancelRotation(string note) { rotation = null; rotationNote = note; }
     private void StopAll()
     {
-        manualPaused=false; suspendedRule = null; CancelRotation("Rotation off. Stopped by user.");
+        queueFinished=false; manualPaused=false; suspendedRule = null; CancelRotation("Rotation off. Stopped by user.");
         if (StopSession()) UpdateSession(); else stop.Enabled=true;
         UpdateRotationUI();
     }
@@ -473,6 +478,7 @@ internal static class Program
         Environment.SetEnvironmentVariable("GAL_SELFTEST_ROOT",null);
         bool owns; using (var mutex = new System.Threading.Mutex(true, @"Local\GameActivityLab-v3", out owns)) { if (!owns) { MessageBox.Show("Activity is already running."); return 0; } Application.EnableVisualStyles(); Application.SetCompatibleTextRenderingDefault(false); LocalStore.CleanStale(); Application.Run(new MainWindow()); return 0; }
     }
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool IsIconic(IntPtr hwnd);
     private static void Check(bool ok, string label, List<string> report) { if (!ok) throw new Exception("FAIL: " + label); report.Add("PASS: " + label); }
     private static int SelfTest(string output)
     {
@@ -495,12 +501,20 @@ internal static class Program
             bool rejected = false;
             try { new RotationPlan(new[] { rules[0], rules[0] }, TimeSpan.FromHours(2), true); } catch (ArgumentException) { rejected = true; }
             Check(rejected, "duplicate game IDs rejected", report); ExtrasTests.Run(report); UpgradeTests.Run(report);
+            var pref=new Preferences{RandomMin=30,RandomMax=60,RandomDurations=true,RerollDurations=true,ResourceSeconds=5};pref.Queue.Add(new GameRule{Id="7",Name="Lock fixture",Path="neutral.exe",Minutes=45,DurationLocked=true});var restored=LocalStore.Decode(LocalStore.Encode(pref));Check(restored.Queue[0].DurationLocked&&restored.Queue[0].Minutes==45&&restored.RandomMin==30&&restored.RandomMax==60&&restored.RandomDurations&&restored.RerollDurations&&restored.ResourceSeconds==5,"random duration settings and lock persistence",report);
+            var durations=new[]{new GameRule{Id="1",Minutes=11},new GameRule{Id="2",Minutes=22},new GameRule{Id="3",Minutes=33,DurationLocked=true},new GameRule{Id="4",Minutes=44},new GameRule{Id="5",Minutes=55}};
+            DurationAllocator.Assign(durations,2,g=>g.Id!="5",60,60,new Random(7));Check(durations[0].Minutes==11&&durations[1].Minutes==22&&durations[2].Minutes==33&&durations[3].Minutes==60&&durations[4].Minutes==55,"random durations preserve past/current, locked and unselected rows",report);
+            DurationAllocator.Assign(durations,0,null,15,25,new Random(8));Check(durations.Where(g=>!g.DurationLocked).All(g=>g.Minutes>=15&&g.Minutes<=25)&&durations[2].Minutes==33,"random duration bounds",report);
+            bool badRange=false;try{DurationAllocator.Assign(durations,0,null,40,20,new Random(9));}catch(ArgumentException){badRange=true;}Check(badRange,"random duration invalid range rejection",report);
+            using(var own=Process.GetCurrentProcess()){var reader=new ResourceReader();reader.Read(own.Id,0,new int[0]);System.Threading.Thread.Sleep(150);var measured=reader.Read(own.Id,0,new int[0]);Check(measured.ramTotal.HasValue&&measured.ramTotal.Value>0&&measured.ram.HasValue&&measured.ram.Value>=0&&measured.ram.Value<=100,"Windows physical memory telemetry",report);Check(measured.hostMemory.HasValue&&measured.hostMemory.Value>0,"native private memory measurement",report);}
             string root;
             using (var s = WorkerSession.Start(rules[0])) {
                 root = s.Root; Check(s.Running && File.Exists(s.Image), "worker launched", report);
                 var watch = Stopwatch.StartNew(); IntPtr hwnd = IntPtr.Zero;
                 while (watch.ElapsedMilliseconds < 8000 && s.Running) { s.Process.Refresh(); hwnd = s.Process.MainWindowHandle; if (hwnd != IntPtr.Zero) break; System.Threading.Thread.Sleep(100); }
                 Check(hwnd != IntPtr.Zero, "worker main window exists", report);
+                for(int wait=0;wait<20&&!IsIconic(hwnd);wait++)System.Threading.Thread.Sleep(100);
+                Check(IsIconic(hwnd), "worker starts minimized", report);
             }
             Check(!Directory.Exists(root), "owned worker and staging directory cleanup", report);
             string root2;
