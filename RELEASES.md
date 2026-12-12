@@ -4,3 +4,7 @@
 - 6.1.0-beta.1: complete responsive monitoring/theme/window UI redesign. 8,221 deterministic visual checks passed; Windows-specific build, UI smoke and manual hardware/window acceptance pending. Exact target 3d8a0830e84dfecb570ed1f78a3178a9017c5553.
 
 Use Settings > Software updates > Release channel. The beta is approved for user validation, not claimed stable. Global sequence values increase; switching to an older release is intentionally not automatic. The local updater builds and verifies before activation. No production signing key is provisioned.
+
+## Build isolation repair
+- 6.0.1 stable-channel repair: same accepted 6.0 UI, explicit Framework assembly paths, isolated compiler working directory and readable update logs. Native rebuild pending.
+- 6.1.0-beta.2: same full UI redesign with the same worker compiler isolation repair. Native rebuild pending. No worker behavior or dependencies changed.

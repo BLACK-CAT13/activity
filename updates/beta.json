@@ -2,7 +2,7 @@
   "schema": 1,
   "channel": "beta",
   "approved": true,
-  "sequence": 3,
-  "version": "6.1.0-beta.1",
-  "commit": "3d8a0830e84dfecb570ed1f78a3178a9017c5553"
+  "sequence": 5,
+  "version": "6.1.0-beta.2",
+  "commit": "f631768307b3a2e271734e558c0b6d3f8bbaac9d"
 }
