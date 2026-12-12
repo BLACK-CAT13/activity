@@ -21,7 +21,7 @@ $title.Dock='Top';$title.Height=40;$title.Padding=New-Object Windows.Forms.Paddi
 $bar=New-Object Windows.Forms.ProgressBar
 $bar.Dock='Top';$bar.Height=5;$bar.Style='Marquee';$bar.MarqueeAnimationSpeed=30
 $log=New-Object Windows.Forms.TextBox
-$log.Multiline=$true;$log.ReadOnly=$true;$log.ScrollBars='Both';$log.WordWrap=$false;$log.Dock='Fill'
+$log.Multiline=$true;$log.ReadOnly=$true;$log.ScrollBars='Both';$log.WordWrap=$true;$log.Dock='Fill'
 $log.Font=New-Object Drawing.Font('Consolas',9)
 $close=New-Object Windows.Forms.Button
 $close.Text='Close';$close.Dock='Bottom';$close.Height=36;$close.Enabled=$false
@@ -47,8 +47,8 @@ $timer.Add_Tick({
     if($script:asking){return}
     try{
         $out=(ReadLog $stdout);$err=(ReadLog $stderr)
-        $current=$out
-        if($err){$current += [Environment]::NewLine+'Diagnostics:'+[Environment]::NewLine+$err}
+        $current=($out -replace '\r?\n', "`r`n")
+        if($err){$current += [Environment]::NewLine+'Diagnostics:'+[Environment]::NewLine+($err -replace '\r?\n', "`r`n")}
         if($current -cne $script:last){$log.Text=$current;$log.SelectionStart=$log.TextLength;$log.ScrollToCaret();$script:last=$current}
         foreach($file in @(Get-ChildItem -LiteralPath $dir -Filter '*.request.json' -File)){
             if($script:seen.ContainsKey($file.Name)){continue}
@@ -84,7 +84,7 @@ $form.Add_Shown({
     try{
         $args='-NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "'+$updater+'" -Channel '+$Channel+' -ProtocolDir "'+$dir+'"'
         $env:GIT_TERMINAL_PROMPT='0'
-        $script:proc=Start-Process -FilePath $ps -ArgumentList $args -WindowStyle Hidden -RedirectStandardOutput $stdout -RedirectStandardError $stderr -PassThru
+        $script:proc=Start-Process -FilePath $ps -ArgumentList $args -WorkingDirectory $dir -WindowStyle Hidden -RedirectStandardOutput $stdout -RedirectStandardError $stderr -PassThru
         $timer.Start()
     }catch{$script:done=$true;$title.Text='Could not start updater: '+$_.Exception.Message;$close.Enabled=$true}
 })
