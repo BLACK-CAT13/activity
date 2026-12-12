@@ -236,8 +236,12 @@ try {
     $build = Join-Path $checkout 'Build.ps1'
     if (!(Test-Path -LiteralPath $build -PathType Leaf)) { throw 'Approved source is missing Build.ps1.' }
     $powershell = Join-Path $env:WINDIR 'System32\WindowsPowerShell\v1.0\powershell.exe'
-    & $powershell -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File $build
-    if ($LASTEXITCODE -ne 0) { throw 'Update build or native tests failed; existing installation unchanged.' }
+    Push-Location -LiteralPath $checkout
+    try {
+        & $powershell -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File $build
+        $buildExit = $LASTEXITCODE
+    } finally { Pop-Location }
+    if ($buildExit -ne 0) { throw 'Update build or native tests failed; existing installation unchanged.' }
     $release = Join-Path $checkout 'release'
     foreach ($file in @('GameActivityLab.exe','Microsoft.Web.WebView2.Core.dll','Microsoft.Web.WebView2.WinForms.dll','WebView2Loader.dll','ui\index.html','ui\styles.css','ui\bundle.js','self-test.txt','web-smoke.txt','LocalUpdate.ps1')) {
         if (!(Test-Path -LiteralPath (Join-Path $release $file) -PathType Leaf)) { throw "Missing build output: $file" }

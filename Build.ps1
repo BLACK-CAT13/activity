@@ -20,8 +20,41 @@ try {
     if ($LASTEXITCODE -ne 0 -or !($sdks -match '^10\.')) { throw '.NET 10 SDK is required.' }
     $worker = Join-Path $build 'Worker.exe'
     Write-Host 'Compiling the lightweight unchanged Framework worker...'
-    & $csc /nologo /target:winexe /platform:x64 /optimize+ /codepage:65001 "/out:$worker" /reference:System.Windows.Forms.dll (Join-Path $source 'Worker.cs')
-    if ($LASTEXITCODE -ne 0) { throw 'Worker compilation failed.' }
+    # A self-contained installed host has .NET 10 DLLs in its working directory.
+    # Never allow the Framework compiler to resolve assemblies from that directory.
+    $framework = Split-Path -Parent $csc
+    $references = @()
+    foreach ($item in @(
+        @{Name='mscorlib';Token='b77a5c561934e089'},
+        @{Name='System';Token='b77a5c561934e089'},
+        @{Name='System.Core';Token='b77a5c561934e089'},
+        @{Name='System.Windows.Forms';Token='b77a5c561934e089'},
+        @{Name='System.Drawing';Token='b03f5f7f11d50a3a'}
+    )) {
+        $dll = $item.Name+'.dll'
+        $candidates = @((Join-Path $framework $dll))
+        foreach ($gac in @('GAC_MSIL','GAC_64')) {
+            $candidates += Join-Path $env:WINDIR ('Microsoft.NET\assembly\'+$gac+'\'+$item.Name+'\v4.0_4.0.0.0__'+$item.Token+'\'+$dll)
+        }
+        $resolved = $null
+        foreach ($path in $candidates) {
+            if (!(Test-Path -LiteralPath $path -PathType Leaf)) { continue }
+            $identity = [Reflection.AssemblyName]::GetAssemblyName($path)
+            $token = ([BitConverter]::ToString($identity.GetPublicKeyToken())).Replace('-','').ToLowerInvariant()
+            if ($identity.Name -ceq $item.Name -and $identity.Version -eq [version]'4.0.0.0' -and $token -ceq $item.Token) { $resolved = $path; break }
+        }
+        if (!$resolved) { throw "Required .NET Framework 4.x assembly not found: $dll. Repair Windows .NET Framework; do not substitute .NET 10 DLLs." }
+        Write-Host "Framework reference: $resolved (4.0.0.0)"
+        $references += "/reference:$resolved"
+    }
+    $priorLib = $env:LIB
+    Push-Location -LiteralPath $build
+    try {
+        $env:LIB = $null
+        & $csc /noconfig /nostdlib+ /nologo /target:winexe /platform:x64 /optimize+ /codepage:65001 "/out:$worker" @references (Join-Path $source 'Worker.cs')
+        $workerExit = $LASTEXITCODE
+    } finally { $env:LIB = $priorLib; Pop-Location }
+    if ($workerExit -ne 0) { throw 'Isolated .NET Framework worker compilation failed.' }
     Write-Host 'Publishing modern .NET 10 Windows x64 desktop host...'
     $restoreMode=@()
     if(Test-Path -LiteralPath (Join-Path $root 'packages.lock.json')){$restoreMode+= '-p:RestoreLockedMode=true'}else{Write-Warning 'NuGet lockfile absent; validation candidate only.'}
