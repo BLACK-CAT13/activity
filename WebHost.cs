@@ -60,7 +60,40 @@ internal sealed partial class MainWindow {
             await browser.ExecuteScriptAsync("Array.from(document.querySelectorAll('button')).find(b=>b.getAttribute('aria-label')==='Settings').click()");
             await Task.Delay(350);
             if(await browser.ExecuteScriptAsync("document.body.innerText.includes('Check for updates')")!="true")throw new IOException("Update settings missing.");
-            result="PASS: Actual WebView2 ready handshake, idle overview, dashboard customization/add/reset, resource page unavailable state and updater controls. No worker launched.";exit=0;
+            // Exercise real rendered components with isolated, explicitly synthetic telemetry.
+            window.PostWeb(new{type="resources",sample=new ResourceSample{timestamp=DateTime.UtcNow.ToString("o"),cpu=8,cpuTemp=51,ram=40,ramUsed=12.8,ramTotal=32,gpu=3,gpuTemp=38,vram=18,vramUsed=2.2,vramTotal=12,gpuPower=16,gpuClock=405,gpuFanRpm=0,cpuName="CPU fixture",gpuName="GPU fixture",cores=new[]{new CoreReading{name="CPU / Core #1",load=12}}}});
+            await browser.ExecuteScriptAsync("Array.from(document.querySelectorAll('button')).find(b=>b.getAttribute('aria-label')==='Resources').click()");
+            await Task.Delay(300);
+            if(await browser.ExecuteScriptAsync("Boolean(document.querySelector('[data-metric=cpu]').innerText.includes('51°C')&&document.querySelector('[data-metric=gpu]').innerText.includes('38°C')&&document.querySelector('[data-detail=gpu]').innerText.includes('0 RPM')&&document.querySelector('[data-detail=cpu]').innerText.includes('Core #1'))")!="true")throw new IOException("Monitor temperature, zero RPM or per-core fixture regression.");
+            foreach(string style in new[]{"compact","rings","details","history"}){
+                await browser.ExecuteScriptAsync("(()=>{let s=document.querySelector('[aria-label=\"Monitor style\"]');s.value='"+style+"';s.dispatchEvent(new Event('change',{bubbles:true}));})()");
+                await Task.Delay(150);
+                if(await browser.ExecuteScriptAsync("Boolean(document.querySelector('.style-"+style+"')&&document.querySelectorAll('.monitor-card').length===4)")!="true")throw new IOException("Monitor style regression: "+style);
+            }
+            await browser.ExecuteScriptAsync("Array.from(document.querySelectorAll('button')).find(b=>b.getAttribute('aria-label')==='Overview').click()");
+            await Task.Delay(200);
+            await browser.ExecuteScriptAsync("Array.from(document.querySelectorAll('button')).find(b=>b.textContent.trim()==='Customize dashboard').click()");
+            await Task.Delay(150);
+            foreach(int width in new[]{900,1360}){
+                window.Size=new Size(width,740);
+                await Task.Delay(250);
+                foreach(string direction in new[]{"ArrowLeft","ArrowLeft","ArrowLeft","ArrowRight","ArrowRight","ArrowRight","ArrowRight","ArrowRight","ArrowRight","ArrowRight","ArrowRight","ArrowRight"}){
+                    await browser.ExecuteScriptAsync("document.querySelector('[aria-label=\"Resize System resources\"]').dispatchEvent(new KeyboardEvent('keydown',{key:'"+direction+"',bubbles:true,cancelable:true}))");
+                    await Task.Delay(35);
+                    if(await browser.ExecuteScriptAsync("Array.from(document.querySelectorAll('.monitor-card')).every(e=>e.scrollWidth<=e.clientWidth+3)")!="true")throw new IOException("Monitor card overflows horizontally after widget resize at window width "+width);
+                }
+            }
+            await browser.ExecuteScriptAsync("Array.from(document.querySelectorAll('button')).find(b=>b.getAttribute('aria-label')==='Appearance').click()");
+            await Task.Delay(200);
+            foreach(string preset in new[]{"Soft rose","Midnight","Neutral"}){
+                await browser.ExecuteScriptAsync("Array.from(document.querySelectorAll('.theme-presets button')).find(b=>b.textContent.trim()==='"+preset+"').click()");
+                await Task.Delay(150);
+                if(await browser.ExecuteScriptAsync("Boolean(getComputedStyle(document.querySelector('.shell')).getPropertyValue('--metric-cpu').trim())")!="true")throw new IOException("Theme metric palette missing.");
+            }
+            if(await browser.ExecuteScriptAsync("Boolean(document.querySelector('.window-chrome')&&!document.querySelector('.topbar'))")!="true"||window.FormBorderStyle!=FormBorderStyle.None)throw new IOException("Integrated chrome did not remove native title bar.");
+            window.ApplyWindowTheme(true,false,"#15171c","#f2f4f7");
+            if(window.FormBorderStyle!=FormBorderStyle.Sizable)throw new IOException("Native window frame fallback failed.");
+            result="PASS: Actual WebView2 ready handshake, idle overview, dashboard customization/add/reset, resource page unavailable state, updater controls, temperature and fan fixtures, four monitor styles, widget resizing, theme presets and native frame fallback. No worker launched.";exit=0;
         }catch(Exception ex){result="FAIL: "+ex.Message;}finally{window.Close();}};Application.Run(window);}File.WriteAllText(report,result+Environment.NewLine);return exit;}
     private void PostWeb(object msg){if(!webReady||closing||web==null||web.CoreWebView2==null)return;try{web.CoreWebView2.PostWebMessageAsJson(wire.Serialize(msg));}catch(Exception ex){LocalStore.Log("web-message-error",ex.Message);}}
     private string WebId(GameRule r){return r==null?null:RuleKey(r);}

@@ -11,7 +11,7 @@ const luminance=a=>a.map(x=>x<=.04045?x/12.92:Math.pow((x+.055)/1.055,2.4)).redu
 const ratio=(a,b)=>{let x=luminance(a),y=luminance(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05)};
 function safeColor(h,s,l,surfaces,minimum=4.5){
  let c=hsl(h,s,l);const dark=surfaces.every(x=>luminance(x)<.18);
- for(let i=0;i<100&&surfaces.some(x=>ratio(c,x)<minimum);i++){l=clamp(l+(dark?.01:-.01),0,1);c=hsl(h,s,l)}
+ for(let i=0;i<100&&surfaces.some(x=>ratio(parse(rgb(c)),parse(rgb(x)))<minimum);i++){l=clamp(l+(dark?.01:-.01),0,1);c=hsl(h,s,l)}
  return rgb(c);
 }
 const presets=[

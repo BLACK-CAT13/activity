@@ -134,4 +134,10 @@
 @container (max-width:190px){.monitor-grid:not(.monitor-single){grid-template-columns:1fr}.monitor-card{flex-direction:row;justify-content:flex-start}.monitor-ring{width:40px!important}.monitor-label{text-align:left!important}.monitor-ring b{font-size:10px}.monitor-trend{display:none}}
 @container (max-width:620px){.resource-page .monitor-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @container (max-width:360px){.detail-body{grid-template-columns:1fr;gap:10px}.detail-ring>.monitor-ring{width:76px}.detail-values{gap:8px}.device-name{max-width:100%;text-align:left}}
-@media(max-width:900px){.activity-dashboard{grid-template-columns:repeat(12,minmax(0,1fr))}.widget-frame{grid-column:span max(6,var(--widget-width))}.sidebar{width:150px;padding-inline:8px}.sidebar .nav-item{padding-inline:8px}.sidebar-status{padding-inline:5px}.statusbar{gap:8px;flex-wrap:wrap}}
+@media(max-width:900px){.activity-dashboard{grid-template-columns:repeat(12,minmax(0,1fr))}.widget-frame{grid-column:span 6}.sidebar{width:150px;padding-inline:8px}.sidebar .nav-item{padding-inline:8px}.sidebar-status{padding-inline:5px}.statusbar{gap:8px;flex-wrap:wrap}}
+
+.widget-frame{container-name:widget;container-type:size}
+@media(max-width:900px){.widget-frame[data-wide=true]{grid-column:span 12}}
+@container widget (max-height:350px){.monitor-rings .monitor-ring{width:min(72%,76px)}.monitor-rings .monitor-ring b{font-size:clamp(11px,12cqw,18px)}.monitor-details .monitor-ring{width:min(64%,62px)}.monitor-details .monitor-trend{height:24px}.monitor-card{padding:7px}}
+@container widget (max-height:245px){.monitor-grid .monitor-card{padding:5px;gap:4px}.monitor-grid .monitor-ring{width:min(40%,45px)}.monitor-grid .monitor-ring b{font-size:10px}.monitor-rings{flex-direction:row}.monitor-rings .monitor-label{text-align:left}.monitor-grid.style-details .monitor-card{justify-content:flex-start}.monitor-grid .monitor-trend{height:22px}.monitor-heading{margin-bottom:5px}.monitor-options{margin-bottom:5px}}
+@container widget (max-width:230px){.widget-tools .icon-btn{width:24px;height:25px}.widget-tools{padding:1px 3px}.widget-frame .session-actions .btn{font-size:.76em}}
