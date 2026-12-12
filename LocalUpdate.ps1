@@ -1,6 +1,7 @@
 [CmdletBinding(DefaultParameterSetName='Check')]
 param(
     [Parameter(ParameterSetName='Bootstrap',Mandatory=$true)][switch]$Bootstrap,
+    [Parameter(ParameterSetName='Candidate',Mandatory=$true)][switch]$Candidate,
     [Parameter(ParameterSetName='Launch',Mandatory=$true)][switch]$Launch,
     [Parameter(ParameterSetName='Rollback',Mandatory=$true)][switch]$Rollback
 )
@@ -106,18 +107,17 @@ pause
     }
 }
 try {
-    if ($Launch) {
-        $s = ReadState
-        if ($null -eq $s) { throw 'Activity local installation not found.' }
-        if (IsActivityOpen) { throw 'Activity is already running.' }
-        StartVersion $s.active
-        return
-    }
     New-Item -ItemType Directory -Path $root,$versions -Force | Out-Null
     $mutex = [Threading.Mutex]::new($false,'Local\Activity-LocalUpdate-v1')
     try { $locked = $mutex.WaitOne(0) } catch [Threading.AbandonedMutexException] { $locked = $true }
     if (!$locked) { throw 'Another Activity update is already in progress.' }
     $s = ReadState
+    if ($Launch) {
+        if ($null -eq $s) { throw 'Activity local installation not found.' }
+        if (IsActivityOpen) { throw 'Activity is already running.' }
+        StartVersion $s.active
+        return
+    }
     if ($Rollback) {
         if ($null -eq $s -or $null -eq $s.previous) { throw 'No previous managed version is available.' }
         $old = VersionDir $s.previous
@@ -127,7 +127,7 @@ try {
         RequireClosed
         BackupSettings
         WriteState $s.previous $s.active
-        StartVersion $s.previous
+        try { StartVersion $s.previous } catch { WriteState $s.active $s.previous; throw }
         return
     }
     if (!(Get-Command git.exe -ErrorAction SilentlyContinue)) { throw 'Install Git for Windows and sign in using Git Credential Manager.' }
@@ -135,17 +135,19 @@ try {
     $stage = Join-Path $root ('staging-'+[guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Path $stage | Out-Null
     $checkout = Join-Path $stage 'source'
-    if ($Bootstrap) {
-        if ($null -ne $s) { throw 'A managed installation already exists. Use Check for updates.' }
+    if ($Bootstrap -or $Candidate) {
+        if ($Candidate -and $null -eq $s) { throw 'No managed installation. Use the bootstrap first.' }
+        if ($Bootstrap -and $null -ne $s) { throw 'A managed installation already exists. Use Check for updates.' }
         $remote = GitText -Arguments @('-C',$PSScriptRoot,'remote','get-url','origin')
         if ($remote -cne $origin -and $remote -cne 'https://github.com/BLACK-CAT13/activity') { throw 'Unexpected bootstrap repository origin.' }
         $commit = GitText -Arguments @('-C',$PSScriptRoot,'rev-parse','HEAD')
         if ($commit -cnotmatch '^[a-f0-9]{40}$') { throw 'Invalid bootstrap commit.' }
         $dirty = GitText -Arguments @('-C',$PSScriptRoot,'status','--porcelain','--untracked-files=no')
         if ($dirty) { throw 'Tracked source has local changes. Use a clean checkout.' }
-        $version = '5.2.0-local-preview'
+        $version = '5.3.0-preview'
         $sequence = 0
-        Write-Host "Bootstrap preview from $commit. This is not a stable release."
+        if ($Candidate) { $sequence = $s.active.sequence }
+        Write-Host "Reviewed local preview from $commit. This is not a stable release."
         if ((Read-Host 'Type BUILD to explicitly authorize building this source') -cne 'BUILD') { return }
         GitRun -Arguments @('clone','--no-hardlinks','--no-checkout','--',$PSScriptRoot,$checkout)
     } else {
@@ -195,9 +197,9 @@ try {
     $previous = $null
     if ($null -ne $s) { $previous = $s.active }
     WriteState $entry $previous
+    try { StartVersion $entry } catch { if ($null -ne $s) { WriteState $s.active $s.previous }; throw }
     Write-Host "Activated $version. Previous managed binaries are retained."
     Write-Host "Stable launcher: $(Join-Path $root 'Start Activity.cmd')"
-    StartVersion $entry
 } catch {
     $failed = $true
     Write-Host ("Update stopped: "+$_.Exception.Message) -ForegroundColor Red

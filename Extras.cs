@@ -20,7 +20,7 @@ public sealed class Preferences {
     public Dictionary<string,string> Compatibility = new Dictionary<string,string>();
     public List<ActivityRecord> History = new List<ActivityRecord>();
     public Dictionary<string,List<GameRule>> Profiles = new Dictionary<string,List<GameRule>>();
-    public int RandomMin=60, RandomMax=180; public bool RandomDurations, RerollDurations;
+    public int RandomMin=60, RandomMax=180; public int ResourceSeconds=1; public bool RandomDurations, RerollDurations;
     public int DefaultMinutes = 120; public bool Repeat = true, Tray = true, Recover = true, PauseForGames = true, PauseWithoutDiscord = true;
     public string Theme = "Light", Accent = "Indigo"; public int Hue = -1, Tint = 40, TextScale = 100;
 }
@@ -38,7 +38,7 @@ internal static class LocalStore {
         p.Profiles=p.Profiles ?? new Dictionary<string,List<GameRule>>();
         p.Favorites=(p.Favorites ?? new List<string>()).Where(ValidId).Distinct().ToList();
         p.Compatibility=p.Compatibility ?? new Dictionary<string,string>(); p.History=(p.History ?? new List<ActivityRecord>()).Where(h=>h!=null).Take(5000).ToList();
-        p.Hue=Math.Max(-1,Math.Min(359,p.Hue));p.Tint=Math.Max(0,Math.Min(100,p.Tint));p.TextScale=Math.Max(90,Math.Min(120,p.TextScale));p.DefaultMinutes=Math.Max(1,Math.Min(1440,p.DefaultMinutes)); p.RandomMin=Math.Max(1,Math.Min(1440,p.RandomMin));p.RandomMax=Math.Max(p.RandomMin,Math.Min(1440,p.RandomMax)); return p;
+        p.Hue=Math.Max(-1,Math.Min(359,p.Hue));p.Tint=Math.Max(0,Math.Min(100,p.Tint));p.TextScale=Math.Max(90,Math.Min(120,p.TextScale));p.DefaultMinutes=Math.Max(1,Math.Min(1440,p.DefaultMinutes)); if(p.ResourceSeconds!=1&&p.ResourceSeconds!=2&&p.ResourceSeconds!=5)p.ResourceSeconds=1; p.RandomMin=Math.Max(1,Math.Min(1440,p.RandomMin));p.RandomMax=Math.Max(p.RandomMin,Math.Min(1440,p.RandomMax)); return p;
     }
     public static bool ValidId(string id) { return !String.IsNullOrEmpty(id) && id.Length<=25 && id.All(c=>c>='0'&&c<='9'); }
     public static bool ValidIcon(string hash) { return !String.IsNullOrEmpty(hash) && hash.Length>=16 && hash.Length<=64 && hash.All(c=>Uri.IsHexDigit(c)); }

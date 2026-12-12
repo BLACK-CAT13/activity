@@ -22,3 +22,6 @@ Only after owner-approved review and native Windows testing, commit updates/stab
 - Approved test update activates a separate directory; rollback launches previous build.
 - No credentials stored by updater; no admin required.
 - Confirm Discord recognition independently on Windows; smoke tests do not prove it.
+
+## Existing managed installation: explicit preview validation
+Clone the reviewed feature branch to a separate directory and run INSTALL_PREVIEW.cmd. The candidate mode requires an existing managed install, preserves the current release sequence and keeps the prior binaries. It is not a stable publication. Once the candidate is validated, a separate approved stable manifest can be published to main. The original stable launcher remains in place; if launching a new executable itself throws, the active pointer is restored. Delayed crashes still require manual rollback.

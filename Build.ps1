@@ -7,7 +7,7 @@ $source = $root
 $npm = Get-Command npm.cmd -ErrorAction SilentlyContinue
 if (-not $npm) { throw 'Node.js LTS (including npm) is required for the first build. Install from https://nodejs.org/ and reopen the terminal.' }
 Push-Location (Join-Path $root 'ui')
-try { & npm.cmd install --no-audit --no-fund; if ($LASTEXITCODE -ne 0) { throw 'Frontend dependency install failed.' }; & npm.cmd run build; if ($LASTEXITCODE -ne 0) { throw 'Frontend build failed.' } } finally { Pop-Location }
+try { & node.exe (Join-Path $root 'search_checks.cjs'); if ($LASTEXITCODE -ne 0) { throw 'Fuzzy search regression tests failed.' }; if (Test-Path -LiteralPath 'package-lock.json') { & npm.cmd ci --no-audit --no-fund } else { & npm.cmd install --no-audit --no-fund }; if ($LASTEXITCODE -ne 0) { throw 'Frontend dependency install failed.' }; & npm.cmd run build; if ($LASTEXITCODE -ne 0) { throw 'Frontend build failed.' } } finally { Pop-Location }
 $out = Join-Path $root 'release'
 New-Item -ItemType Directory -Path $out -Force | Out-Null
 $build = Join-Path $env:TEMP ('GAL-build-' + [guid]::NewGuid().ToString('N'))
@@ -37,7 +37,8 @@ try {
     Write-Host 'Running native Windows self-test (a neutral test window will open briefly)...'
     $report = Join-Path $out 'self-test.txt'
     if (Test-Path -LiteralPath $report) { Remove-Item -LiteralPath $report }
-    $p = Start-Process -FilePath $launcher -ArgumentList ('--self-test "' + $report + '"') -Wait -PassThru
+    $p = Start-Process -FilePath $launcher -ArgumentList ('--self-test "' + $report + '"') -PassThru
+    if (!$p.WaitForExit(120000)) { Stop-Process -Id $p.Id -Force; throw 'Native self-test timed out.' }
     if (Test-Path -LiteralPath $report) { Get-Content -LiteralPath $report }
     if ($p.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $report)) { throw 'Native self-test failed; inspect release/self-test.txt.' }
     $final = Join-Path $out 'GameActivityLab.exe'

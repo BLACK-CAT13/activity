@@ -2,12 +2,15 @@ using System;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Linq;
+using System.IO;
+using System.Collections.Generic;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 
 internal sealed class ResourceSample {
     public double? cpu,ram,ramUsed,ramTotal,gpu,vram,vramUsed,vramTotal,gpuTemp,gpuPower,gpuFan,gpuClock,appMemory,appCpu;
     public string gpuName, gpuStatus, timestamp;
+    public double? hostMemory,workerMemory,webMemory,hostCpu,workerCpu,webCpu;
 }
 internal sealed class ResourceReader {
     [StructLayout(LayoutKind.Sequential)] private struct FT { public uint Low,High; public ulong Value {get{return ((ulong)High<<32)|Low;}} }
@@ -26,13 +29,23 @@ internal sealed class ResourceReader {
     [DllImport("nvml.dll",CallingConvention=CallingConvention.Cdecl)] private static extern int nvmlDeviceGetPowerUsage(IntPtr h,out uint v);
     [DllImport("nvml.dll",CallingConvention=CallingConvention.Cdecl)] private static extern int nvmlDeviceGetFanSpeed(IntPtr h,out uint v);
     [DllImport("nvml.dll",CallingConvention=CallingConvention.Cdecl)] private static extern int nvmlDeviceGetClockInfo(IntPtr h,uint type,out uint v);
+    [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true)] private static extern IntPtr LoadLibraryEx(string path,IntPtr unused,uint flags);
+    private IntPtr nvmlModule;
+    private bool nvmlAttempted;
+    private bool LoadNvml(){
+        if(nvmlAttempted)return nvmlModule!=IntPtr.Zero;
+        nvmlAttempted=true;
+        var locations=new[]{Path.Combine(Environment.SystemDirectory,"nvml.dll"),Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),@"NVIDIA Corporation\NVSMI\nvml.dll")};
+        foreach(var p in locations)if(File.Exists(p)){nvmlModule=LoadLibraryEx(p,IntPtr.Zero,0x00000100|0x00001000);if(nvmlModule!=IntPtr.Zero)return true;}
+        return false;
+    }
     private ulong prevIdle,prevTotal;
     private bool haveCpu;
     private readonly System.Collections.Generic.Dictionary<int,double> prevProcess=new System.Collections.Generic.Dictionary<int,double>();
     private DateTime previousTime;
     private const double GiB=1073741824.0;
     private const double MiB=1048576.0;
-    public ResourceSample Read(int[] ids) {
+    public ResourceSample Read(int host,int worker,int[] webIds) {
         var s=new ResourceSample{timestamp=DateTime.UtcNow.ToString("o"),gpuStatus="NVIDIA NVML unavailable"};
         FT i,k,u;
         if(GetSystemTimes(out i,out k,out u)){ulong total=k.Value+u.Value,idle=i.Value;if(haveCpu&&total>prevTotal&&idle>=prevIdle)s.cpu=Math.Max(0,Math.Min(100,100.0*(1-(double)(idle-prevIdle)/(total-prevTotal))));prevIdle=idle;prevTotal=total;haveCpu=true;}
@@ -40,13 +53,13 @@ internal sealed class ResourceReader {
         if(GlobalMemoryStatusEx(ref mem)&&mem.Total>0&&mem.Available<=mem.Total){s.ramUsed=(mem.Total-mem.Available)/GiB;s.ramTotal=mem.Total/GiB;s.ram=s.ramUsed/s.ramTotal*100;}
         double sum=0,delta=0;bool any=false,matched=false;var now=DateTime.UtcNow;
         var next=new System.Collections.Generic.Dictionary<int,double>();
-        foreach(int id in ids.Distinct())try{using(var p=Process.GetProcessById(id)){sum+=p.PrivateMemorySize64/MiB;double c=p.TotalProcessorTime.TotalSeconds,old;next[id]=c;any=true;if(prevProcess.TryGetValue(id,out old)&&c>=old){delta+=c-old;matched=true;}}}catch{}
+        foreach(int id in new[]{host,worker}.Concat(webIds).Where(x=>x>0).Distinct())try{using(var p=Process.GetProcessById(id)){double memMiB=p.PrivateMemorySize64/MiB;sum+=memMiB;double c=p.TotalProcessorTime.TotalSeconds,old;next[id]=c;any=true;double? usage=null;if(prevProcess.TryGetValue(id,out old)&&c>=old&&previousTime!=DateTime.MinValue&&(now-previousTime).TotalSeconds>0){delta+=c-old;matched=true;usage=Math.Min(100,100*(c-old)/((now-previousTime).TotalSeconds*Environment.ProcessorCount));}if(id==host){s.hostMemory=memMiB;s.hostCpu=usage;}else if(id==worker){s.workerMemory=memMiB;s.workerCpu=usage;}else{s.webMemory=(s.webMemory??0)+memMiB;if(usage.HasValue)s.webCpu=Math.Min(100,(s.webCpu??0)+usage.Value);}}}catch{}
         if(any)s.appMemory=sum;
         if(matched&&previousTime!=DateTime.MinValue&&(now-previousTime).TotalSeconds>0)s.appCpu=Math.Min(100,100*delta/((now-previousTime).TotalSeconds*Environment.ProcessorCount));
         prevProcess.Clear();foreach(var p in next)prevProcess[p.Key]=p.Value;previousTime=now;
         bool init=false;
         try{
-            if(nvmlInit_v2()!=0)return s;init=true;IntPtr h;
+            if(!LoadNvml()||nvmlInit_v2()!=0)return s;init=true;IntPtr h;
             if(nvmlDeviceGetHandleByIndex_v2(0,out h)!=0){s.gpuStatus="No NVIDIA GPU found";return s;}
             s.gpuStatus="NVIDIA device 0";var name=new System.Text.StringBuilder(128);
             if(nvmlDeviceGetName(h,name,128)==0)s.gpuName=name.ToString();
@@ -64,14 +77,16 @@ internal sealed class ResourceReader {
 internal sealed partial class MainWindow {
     private readonly ResourceReader resourceReader=new ResourceReader();
     private bool resourceBusy;
+    private DateTime resourceLast=DateTime.MinValue;
     private async void RequestResourceSample(){
-        if(resourceBusy||closing||LocalStore.TestMode)return;
-        resourceBusy=true;
+        if(resourceBusy||closing||LocalStore.TestMode||(DateTime.UtcNow-resourceLast).TotalSeconds<state.ResourceSeconds-0.1)return;
+        resourceBusy=true;resourceLast=DateTime.UtcNow;
         try{
-            var ids=new System.Collections.Generic.List<int>{Process.GetCurrentProcess().Id};
-            if(session!=null&&session.Running)ids.Add(session.Process.Id);
+            int host;using(var self=Process.GetCurrentProcess())host=self.Id;
+            int worker=session!=null&&session.Running?session.Process.Id:0;
+            var ids=new List<int>();
             try{if(web!=null&&web.CoreWebView2!=null)foreach(var p in web.CoreWebView2.Environment.GetProcessInfos())ids.Add(p.ProcessId);}catch{}
-            var sample=await Task.Run(()=>resourceReader.Read(ids.ToArray()));
+            var sample=await Task.Run(()=>resourceReader.Read(host,worker,ids.ToArray()));
             if(!closing)PostWeb(new{type="resources",sample});
         }catch(Exception ex){LocalStore.Log("resource-sample",ex.Message);}finally{resourceBusy=false;}
     }

@@ -478,6 +478,7 @@ internal static class Program
         Environment.SetEnvironmentVariable("GAL_SELFTEST_ROOT",null);
         bool owns; using (var mutex = new System.Threading.Mutex(true, @"Local\GameActivityLab-v3", out owns)) { if (!owns) { MessageBox.Show("Activity is already running."); return 0; } Application.EnableVisualStyles(); Application.SetCompatibleTextRenderingDefault(false); LocalStore.CleanStale(); Application.Run(new MainWindow()); return 0; }
     }
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool IsIconic(IntPtr hwnd);
     private static void Check(bool ok, string label, List<string> report) { if (!ok) throw new Exception("FAIL: " + label); report.Add("PASS: " + label); }
     private static int SelfTest(string output)
     {
@@ -500,12 +501,14 @@ internal static class Program
             bool rejected = false;
             try { new RotationPlan(new[] { rules[0], rules[0] }, TimeSpan.FromHours(2), true); } catch (ArgumentException) { rejected = true; }
             Check(rejected, "duplicate game IDs rejected", report); ExtrasTests.Run(report); UpgradeTests.Run(report);
+            var pref=new Preferences{RandomMin=30,RandomMax=60,RandomDurations=true,RerollDurations=true,ResourceSeconds=5};pref.Queue.Add(new GameRule{Id="7",Name="Lock fixture",Path="neutral.exe",Minutes=45,DurationLocked=true});var restored=LocalStore.Decode(LocalStore.Encode(pref));Check(restored.Queue[0].DurationLocked&&restored.Queue[0].Minutes==45&&restored.RandomMin==30&&restored.RandomMax==60&&restored.RandomDurations&&restored.RerollDurations&&restored.ResourceSeconds==5,"random duration settings and lock persistence",report);
             string root;
             using (var s = WorkerSession.Start(rules[0])) {
                 root = s.Root; Check(s.Running && File.Exists(s.Image), "worker launched", report);
                 var watch = Stopwatch.StartNew(); IntPtr hwnd = IntPtr.Zero;
                 while (watch.ElapsedMilliseconds < 8000 && s.Running) { s.Process.Refresh(); hwnd = s.Process.MainWindowHandle; if (hwnd != IntPtr.Zero) break; System.Threading.Thread.Sleep(100); }
                 Check(hwnd != IntPtr.Zero, "worker main window exists", report);
+                Check(IsIconic(hwnd), "worker starts minimized", report);
             }
             Check(!Directory.Exists(root), "owned worker and staging directory cleanup", report);
             string root2;
