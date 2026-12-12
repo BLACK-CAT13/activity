@@ -34,7 +34,7 @@ namespace System.Web.Script.Serialization {
             throw new JsonException("Unsupported date format.");
         }
         public override void Write(Utf8JsonWriter writer,DateTime value,JsonSerializerOptions options){
-            writer.WriteStringValue("/Date("+new DateTimeOffset(value.ToUniversalTime()).ToUnixTimeMilliseconds().ToString(CultureInfo.InvariantCulture)+")/");
+            writer.WriteRawValue("\"\\/Date("+new DateTimeOffset(value.ToUniversalTime()).ToUnixTimeMilliseconds().ToString(CultureInfo.InvariantCulture)+")\\/\"");
         }
     }
     internal sealed class UntypedConverter:JsonConverter<object> {

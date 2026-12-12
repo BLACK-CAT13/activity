@@ -21,7 +21,9 @@ try {
     & $csc /nologo /target:winexe /platform:x64 /optimize+ /codepage:65001 "/out:$worker" /reference:System.Windows.Forms.dll (Join-Path $source 'Worker.cs')
     if ($LASTEXITCODE -ne 0) { throw 'Worker compilation failed.' }
     Write-Host 'Publishing modern .NET 10 Windows x64 desktop host...'
-    & dotnet.exe publish (Join-Path $root 'Activity.csproj') -c Release -r win-x64 --self-contained true -o $out "-p:WorkerPath=$worker"
+    $restoreMode=@()
+    if(Test-Path -LiteralPath (Join-Path $root 'packages.lock.json')){$restoreMode+= '-p:RestoreLockedMode=true'}else{Write-Warning 'NuGet lockfile absent; validation candidate only.'}
+    & dotnet.exe publish (Join-Path $root 'Activity.csproj') -c Release -r win-x64 --self-contained true -o $out "-p:WorkerPath=$worker" @restoreMode
     if ($LASTEXITCODE -ne 0) { throw '.NET 10 publish failed.' }
     $final = Join-Path $out 'GameActivityLab.exe'
     $report = Join-Path $out 'self-test.txt'
@@ -40,7 +42,7 @@ try {
     if (!$smoke.WaitForExit(60000)) { Stop-Process -Id $smoke.Id -Force; throw 'WebView2 smoke test timed out.' }
     if (Test-Path -LiteralPath $webReport) { Get-Content -LiteralPath $webReport }
     if ($smoke.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $webReport)) { throw 'WebView2 smoke test failed; inspect release/web-smoke.txt and confirm runtime installation.' }
-    Copy-Item -LiteralPath (Join-Path $root 'LocalUpdate.ps1'),(Join-Path $root 'UpdateWindow.ps1') -Destination $out -Force
+    Copy-Item -LiteralPath (Join-Path $root 'LocalUpdate.ps1'),(Join-Path $root 'UpdateWindow.ps1'),(Join-Path $root 'ReleaseSecurity.ps1') -Destination $out -Force
     Get-FileHash -LiteralPath $final -Algorithm SHA256 | Format-List | Out-String | Set-Content -LiteralPath (Join-Path $out 'SHA256.txt')
     Write-Host "Build passed: $final"
 } finally {

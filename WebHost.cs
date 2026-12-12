@@ -73,12 +73,12 @@ internal sealed partial class MainWindow {
     private string ReadInstalledVersion(){
         try{
             var root=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),@"Activity\LocalUpdates");
-            var f=Path.Combine(root,"active.json");if(!File.Exists(f)||new FileInfo(f).Length>65536)return "5.3.0-preview";
+            var f=Path.Combine(root,"active.json");if(!File.Exists(f)||new FileInfo(f).Length>65536)return "6.0.0-preview";
             var data=wire.Deserialize<Dictionary<string,object>>(File.ReadAllText(f));
             var entry=data["active"] as Dictionary<string,object>;
             if(entry!=null&&String.Equals(Path.GetFileName(AppDomain.CurrentDomain.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar,Path.AltDirectorySeparatorChar)),TextArg(entry,"directory"),StringComparison.OrdinalIgnoreCase))return TextArg(entry,"version");
         }catch{}
-        return "5.3.0-preview";
+        return "6.0.0-preview";
     }
     private void SendWebState(){if(!webReady||closing||!Visible||WindowState==FormWindowState.Minimized)return;RequestResourceSample();if(sentCatalogue!=all)SendCatalogue();
         var active=session!=null&&session.Running;var rule=active?session.Rule:suspendedRule;

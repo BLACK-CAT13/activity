@@ -125,6 +125,15 @@ function ConfirmManifest($m) {
     if ($m.version -isnot [string] -or $m.version -cnotmatch '^[0-9]+\.[0-9]+\.[0-9]+(?:-(?:beta|dev)\.[0-9]+)?) { throw 'Invalid release version.' }
     if ($Channel -eq 'stable' -and $m.version -match '-') { throw 'Stable channel cannot contain prereleases.' }
     if (($m.sequence -isnot [int] -and $m.sequence -isnot [long]) -or $m.sequence -lt 1 -or $m.sequence -gt 2147483647) { throw 'Invalid release sequence.' }
+    $publicKey=Join-Path $root 'trusted-release-key.xml'
+    $requireFlag=Join-Path $root 'require-signed-releases'
+    if((Test-Path -LiteralPath $publicKey) -or (Test-Path -LiteralPath $requireFlag)){
+        . (Join-Path $PSScriptRoot 'ReleaseSecurity.ps1')
+        Test-ActivitySignature $m $publicKey
+        Write-Host 'Release manifest signature verified against your local trusted public key.'
+    }else{
+        Write-Host 'No trusted signing key configured. Authenticity relies on GitHub access, the pinned Git commit and your explicit approval.'
+    }
 }
 function InstallLauncher {
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'LocalUpdate.ps1') -Destination (Join-Path $root 'LocalUpdate.ps1') -Force
