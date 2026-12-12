@@ -105,7 +105,53 @@ internal sealed partial class MainWindow {
             if(await browser.ExecuteScriptAsync("Boolean(document.querySelector('.window-chrome')&&!document.querySelector('.topbar'))")!="true"||window.FormBorderStyle!=FormBorderStyle.None)throw new IOException("Integrated chrome did not remove native title bar.");
             window.ApplyWindowTheme(true,false,"#15171c","#f2f4f7");
             if(window.FormBorderStyle!=FormBorderStyle.Sizable)throw new IOException("Native window frame fallback failed.");
-            result="PASS: Actual WebView2 ready handshake, idle overview, dashboard customization/add/reset, resource page unavailable state, updater controls, temperature and fan fixtures, four monitor styles, widget resizing, theme presets and native frame fallback. No worker launched.";exit=0;
+            // Isolated UX tests use real bridge handlers and never launch workers.
+            await browser.ExecuteScriptAsync("Array.from(document.querySelectorAll('button')).find(b=>b.getAttribute('aria-label')==='Appearance')?.click()");
+            await Task.Delay(100);
+            await browser.ExecuteScriptAsync("document.querySelector('[aria-label=\"Collapse sidebar\"]').click()");
+            await Task.Delay(100);
+            if(await browser.ExecuteScriptAsync("Boolean(document.querySelector('.sidebar-mini')&&document.querySelector('[aria-label=\"Notes\"]'))")!="true")throw new IOException("Compact sidebar regression.");
+            await browser.ExecuteScriptAsync("document.querySelector('[aria-label=\"Expand sidebar\"]').click()");
+            await Task.Delay(100);
+            if(await browser.ExecuteScriptAsync("Boolean(!document.querySelector('.sidebar-mini'))")!="true")throw new IOException("Sidebar expansion regression.");
+            window.ReplaceQueue(new[]{new GameRule{Id="101",Name="Fixture A",Path="a.exe",Minutes=31,DurationLocked=true},new GameRule{Id="102",Name="Fixture B",Path="b.exe",Minutes=47}});
+            window.SendCatalogue();window.SendWebState();
+            await browser.ExecuteScriptAsync("document.querySelector('[aria-label=\"Rotation\"]').click()");
+            await Task.Delay(180);
+            await browser.ExecuteScriptAsync("document.querySelector('[aria-label=\"Move Saved queues up\"]').click()");
+            await Task.Delay(100);
+            if(await browser.ExecuteScriptAsync("Array.from(document.querySelectorAll('[data-rotation-panel]')).map(e=>e.dataset.rotationPanel).join(',')==='preferences,profiles,random,help'")!="true")throw new IOException("Rotation panel reorder regression.");
+            await browser.ExecuteScriptAsync("Array.from(document.querySelectorAll('button')).find(b=>b.textContent.trim()==='Reset order').click()");
+            await Task.Delay(100);
+            await browser.ExecuteScriptAsync("(()=>{let e=document.querySelector('[aria-label=\"Profile name\"]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e,'UX fixture');e.dispatchEvent(new Event('input',{bubbles:true}));})()");
+            await Task.Delay(100);
+            await browser.ExecuteScriptAsync("Array.from(document.querySelectorAll('.saved-queues button')).find(b=>b.textContent.trim()==='Save as new').click()");
+            await Task.Delay(250);
+            if(!window.state.Profiles.ContainsKey("UX fixture")||window.state.Profiles["UX fixture"].Count!=2)throw new IOException("Profile UI save regression.");
+            if(await browser.ExecuteScriptAsync("Boolean(document.querySelector('[aria-label=\"Saved profile\"]').value==='UX fixture'&&document.querySelector('.profile-preview').innerText.includes('2 games'))")!="true")throw new IOException("Profile preview/selection regression.");
+            await browser.ExecuteScriptAsync("Array.from(document.querySelectorAll('.saved-queues button')).find(b=>b.textContent.trim()==='Update…').click()");
+            await Task.Delay(100);
+            if(await browser.ExecuteScriptAsync("Boolean(document.querySelector('.profile-confirm'))")!="true")throw new IOException("Overwrite confirmation missing.");
+            await browser.ExecuteScriptAsync("Array.from(document.querySelectorAll('.profile-confirm button')).find(b=>b.textContent.trim()==='Cancel').click()");
+            window.ReplaceQueue(new[]{new GameRule{Id="103",Name="Fixture C",Path="c.exe",Minutes=5}});window.SendCatalogue();window.SendWebState();
+            await Task.Delay(150);
+            await browser.ExecuteScriptAsync("Array.from(document.querySelectorAll('.saved-queues button')).find(b=>b.textContent.trim()==='Load…').click()");
+            await Task.Delay(100);
+            await browser.ExecuteScriptAsync("Array.from(document.querySelectorAll('.profile-confirm button')).find(b=>b.textContent.trim()==='Confirm').click()");
+            await Task.Delay(250);
+            if(window.queue.Items.Count!=2||!((GameRule)window.queue.Items[0]).DurationLocked)throw new IOException("Profile load did not restore saved titles and lock.");
+            await browser.ExecuteScriptAsync("Array.from(document.querySelectorAll('button')).find(b=>b.textContent.trim()==='Undo').click()");
+            await Task.Delay(200);
+            if(window.queue.Items.Count!=1||((GameRule)window.queue.Items[0]).Id!="103")throw new IOException("Undo after profile load failed.");
+            await browser.ExecuteScriptAsync("document.querySelector('[aria-label=\"Notes\"]').click()");
+            await Task.Delay(150);
+            await browser.ExecuteScriptAsync("(()=>{let e=document.querySelector('[aria-label=\"Note title\"]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e,'UX note');e.dispatchEvent(new Event('input',{bubbles:true}));})()");
+            await Task.Delay(100);
+            await browser.ExecuteScriptAsync("Array.from(document.querySelectorAll('button')).find(b=>b.textContent.trim()==='Save note').click()");
+            await Task.Delay(250);
+            if(!NotesStore.Read().Any(n=>n.title=="UX note"))throw new IOException("Notes UI save failed.");
+            if(await browser.ExecuteScriptAsync("Boolean(Array.from(document.querySelectorAll('.note-item')).some(e=>e.innerText.includes('UX note')))")!="true")throw new IOException("Saved note missing from notebook.");
+            result="PASS: Actual WebView2 ready handshake, idle overview, dashboard customization/add/reset, resource page unavailable state, updater controls, temperature and fan fixtures, four monitor styles, widget resizing, theme presets, native frame fallback, sidebar collapse/expand, rotation panel order, profile save/overwrite confirmation/load/undo and notes save. No worker launched.";exit=0;
         }catch(Exception ex){result="FAIL: "+ex.Message;}finally{window.Close();}};Application.Run(window);}File.WriteAllText(report,result+Environment.NewLine);return exit;}
     private void SendNotes(string message=null){try{PostWeb(new{type="notes",notes=NotesStore.Read(),message});}catch(Exception ex){PostWeb(new{type="notesError",message=ex.Message});}}
     private void PostWeb(object msg){if(!webReady||closing||web==null||web.CoreWebView2==null)return;try{web.CoreWebView2.PostWebMessageAsJson(wire.Serialize(msg));}catch(Exception ex){LocalStore.Log("web-message-error",ex.Message);}}

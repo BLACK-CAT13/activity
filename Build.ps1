@@ -74,7 +74,7 @@ try {
     $webReport = Join-Path $out 'web-smoke.txt'
     if (Test-Path -LiteralPath $webReport) { Remove-Item -LiteralPath $webReport }
     $smoke = Start-Process -FilePath $final -ArgumentList ('--web-smoke "' + $webReport + '"') -PassThru
-    if (!$smoke.WaitForExit(120000)) { Stop-Process -Id $smoke.Id -Force; throw 'WebView2 smoke test timed out.' }
+    if (!$smoke.WaitForExit(180000)) { Stop-Process -Id $smoke.Id -Force; throw 'WebView2 smoke test timed out.' }
     if (Test-Path -LiteralPath $webReport) { Get-Content -LiteralPath $webReport }
     if ($smoke.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $webReport)) { throw 'WebView2 smoke test failed; inspect release/web-smoke.txt and confirm runtime installation.' }
     Copy-Item -LiteralPath (Join-Path $root 'LocalUpdate.ps1'),(Join-Path $root 'UpdateWindow.ps1'),(Join-Path $root 'ReleaseSecurity.ps1'),(Join-Path $root 'ReleaseInventory.ps1') -Destination $out -Force
