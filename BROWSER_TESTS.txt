@@ -1,0 +1,19 @@
+PASS Dashboard renders
+PASS Linked tint changes cards
+PASS Separate card tint leaves canvas unchanged
+PASS Independent surface hue leaves accent unchanged
+PASS Dark theme
+PASS Heart button enlarged
+PASS Selected favorite is filled and pressed
+PASS Favorite unselected state
+PASS Search
+PASS No preview browser errors
+PASS Native ready handshake
+PASS Native snapshot empty session
+PASS Native catalogue uses host data only
+PASS Favorite/add/start send typed requests
+PASS Native metrics from snapshot
+PASS Session commands use bridge
+PASS No native-mode browser errors
+
+Chromium using prior offline React runtime; native host mocked. Native build and actual WebView2 integration NOT tested.
