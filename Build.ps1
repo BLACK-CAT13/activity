@@ -32,7 +32,7 @@ try {
     & $csc /nologo /target:winexe /platform:x64 /optimize+ /codepage:65001 "/out:$worker" /reference:System.Windows.Forms.dll (Join-Path $source 'Worker.cs')
     if ($LASTEXITCODE -ne 0) { throw 'Worker compilation failed.' }
     Write-Host 'Compiling WebView2 desktop host with embedded worker...'
-    & $csc /nologo /target:winexe /platform:x64 /optimize+ /codepage:65001 "/out:$launcher" "/resource:$worker,GAL.Worker" /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll /reference:System.Core.dll (Join-Path $source 'Launcher.cs') (Join-Path $source 'Extras.cs') (Join-Path $source 'Modern.cs') (Join-Path $source 'WebHost.cs') (Join-Path $source 'Upgrade.cs') "/reference:$core" "/reference:$forms"
+    & $csc /nologo /target:winexe /platform:x64 /optimize+ /codepage:65001 "/out:$launcher" "/win32icon:$root\Activity.ico" "/resource:$worker,GAL.Worker" /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll /reference:System.Core.dll (Join-Path $source 'Launcher.cs') (Join-Path $source 'Extras.cs') (Join-Path $source 'Modern.cs') (Join-Path $source 'WebHost.cs') (Join-Path $source 'Upgrade.cs') (Join-Path $source 'Resources.cs') "/reference:$core" "/reference:$forms"
     if ($LASTEXITCODE -ne 0) { throw 'Launcher compilation failed.' }
     Write-Host 'Running native Windows self-test (a neutral test window will open briefly)...'
     $report = Join-Path $out 'self-test.txt'

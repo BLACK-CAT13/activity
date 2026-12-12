@@ -16,7 +16,7 @@ using System.Windows.Forms;
 public sealed class GameRule
 {
     public string Name, Id, Path, Aliases, Icon, SteamId;
-    public int Minutes; public bool IsLauncher;
+    public int Minutes; public bool IsLauncher, DurationLocked;
     public GameRule Copy() { return (GameRule)MemberwiseClone(); }
     public override string ToString() { return Name + "  |  " + Path; }
 }
@@ -182,6 +182,8 @@ internal sealed partial class MainWindow : Form
     private double progressFraction;
     private static Color CanvasColor = Color.FromArgb(17, 20, 28), SurfaceColor = Color.FromArgb(26, 31, 43), InputColor = Color.FromArgb(34, 40, 55), TextColor = Color.FromArgb(237, 240, 248), MutedColor = Color.FromArgb(161, 173, 192), AccentColor = Color.FromArgb(88, 101, 242), GreenColor = Color.FromArgb(94, 211, 157);
     private RotationPlan rotation;
+    private bool queueFinished;
+    private readonly Random durationRng=new Random();
     private string rotationNote = "Rotation off. Add at least two games.";
     private readonly CheckBox trayOnMinimize = new CheckBox();
     private readonly NotifyIcon tray = new NotifyIcon();
@@ -264,7 +266,7 @@ internal sealed partial class MainWindow : Form
         rotationActions.Controls.Add(beginRotation, 0, 0); rotationActions.Controls.Add(nextGame, 1, 0); rotationBox.Controls.Add(rotationActions, 0, 7);
         StyleLabel(catalogStatus, MutedColor); catalogStatus.Font = new Font("Segoe UI", 9); catalogStatus.AutoEllipsis = true; catalogStatus.Text = "Built-in BO6 rule (offline). Refresh for the full live catalogue."; shell.Controls.Add(catalogStatus, 0, 2);
         var tip = new ToolTip(); tip.SetToolTip(search, "Search game title, alias, application ID or executable path"); tip.SetToolTip(refresh, "Download the live game catalogue"); tip.SetToolTip(progressTrack, "Elapsed fraction of the current rotation interval");
-        tray.Icon = SystemIcons.Application; tray.Text = "Activity"; tray.Visible = false;
+        Icon = System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath) ?? SystemIcons.Application; tray.Icon = Icon; tray.Text = "Activity"; tray.Visible = false;
         var menu = new ContextMenuStrip(); menu.Items.Add("Open launcher", null, delegate { RestoreLauncher(); }); menu.Items.Add("Next game", null, delegate { if (rotation != null && suspendedRule == null) SwitchGame(); }); menu.Items.Add("Stop activity / rotation", null, delegate { StopAll(); }); menu.Items.Add("Exit", null, delegate { Close(); }); tray.ContextMenuStrip = menu; tray.DoubleClick += delegate { RestoreLauncher(); };
         Resize += delegate { if (WindowState == FormWindowState.Minimized && trayOnMinimize.Checked) { tray.Visible = true; Hide(); } };
         FormClosing += OnClosing;
@@ -372,6 +374,8 @@ internal sealed partial class MainWindow : Form
     {
         if (session != null || rotation != null || suspendedRule != null || queue.Items.Count < 2) return;
         try {
+            queueFinished=false;
+            if(state.RandomDurations) RandomizeDurations(0,null,state.RandomMin,state.RandomMax);
             rotation = new RotationPlan(queue.Items.Cast<GameRule>(), TimeSpan.FromMinutes((double)minutes.Value), loopQueue.Checked);
             recoveryAttempts=0; session = Launch(rotation.Current);
             rotation.MarkStarted(DateTime.UtcNow);
@@ -389,8 +393,9 @@ internal sealed partial class MainWindow : Form
     {
         if (session == null || !session.Running) { CancelRotation("Rotation stopped: worker exited unexpectedly."); UpdateSession(); UpdateRotationUI(); return; }
         endReason = "Rotation switch"; if (!StopSession()) { CancelRotation("Rotation stopped: previous worker cleanup failed. Use Stop to retry."); UpdateRotationUI(); return; }
-        if (!rotation.Advance()) { CancelRotation("Rotation completed; all workers stopped."); UpdateSession(); UpdateRotationUI(); return; }
+        if (!rotation.Advance()) { queueFinished=true; CancelRotation("Rotation completed; all workers stopped."); UpdateSession(); UpdateRotationUI(); return; }
         try {
+            if(ActiveQueueIndex()==0 && state.RandomDurations && state.RerollDurations){RandomizeDurations(0,null,state.RandomMin,state.RandomMax); rotation.Edit(queue.Items.Cast<GameRule>(),TimeSpan.FromMinutes((double)minutes.Value),loopQueue.Checked);}
             recoveryAttempts=0; session = Launch(rotation.Current);
             rotation.MarkStarted(DateTime.UtcNow);
         } catch (Exception ex) { CancelRotation("Rotation stopped: next worker failed: " + ex.Message); }
@@ -399,7 +404,7 @@ internal sealed partial class MainWindow : Form
     private void CancelRotation(string note) { rotation = null; rotationNote = note; }
     private void StopAll()
     {
-        manualPaused=false; suspendedRule = null; CancelRotation("Rotation off. Stopped by user.");
+        queueFinished=false; manualPaused=false; suspendedRule = null; CancelRotation("Rotation off. Stopped by user.");
         if (StopSession()) UpdateSession(); else stop.Enabled=true;
         UpdateRotationUI();
     }

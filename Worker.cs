@@ -16,6 +16,8 @@ internal static class Worker
             window.Width = 480;
             window.Height = 270;
             window.StartPosition = FormStartPosition.CenterScreen;
+            window.WindowState = FormWindowState.Minimized;
+            window.ShowInTaskbar = true;
             int parentId;
             long parentTicks;
             if (int.TryParse(Environment.GetEnvironmentVariable("GAL_PARENT_PID"), out parentId) &&
