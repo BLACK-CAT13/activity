@@ -42,7 +42,25 @@ internal sealed partial class MainWindow {
     internal static int RunWebSmoke(string report){int exit=1;string result="WebView2 startup did not complete.";using(var window=new MainWindow()){
         window.Shown+=async delegate {try {for(int i=0;i<100&&!window.webReady&&window.webStartupError.Length==0;i++)await Task.Delay(250);if(!window.webReady)throw new IOException(window.webStartupError.Length>0?window.webStartupError:"WebView2 ready handshake timed out.");
             string js=await window.web.CoreWebView2.ExecuteScriptAsync("Boolean(document.querySelector('.shell') && document.querySelector('h1') && document.querySelector('h1').textContent==='Overview' && document.body.innerText.includes('No active session'))");
-            if(js!="true")throw new IOException("Expected idle overview was not rendered.");result="PASS: Actual WebView2 ready handshake and native idle overview. No worker launched.";exit=0;
+            if(js!="true")throw new IOException("Expected idle overview was not rendered.");
+            var browser=window.web.CoreWebView2;
+            if(await browser.ExecuteScriptAsync("Boolean(!document.querySelector('.topbar') && document.querySelector('.activity-dashboard') && document.querySelector('.resource-panel') && !document.querySelector('.panel.recent'))")!="true")throw new IOException("Default dashboard or header regression.");
+            await browser.ExecuteScriptAsync("Array.from(document.querySelectorAll('button')).find(b=>b.textContent.trim()==='Customize dashboard').click()");
+            await Task.Delay(350);
+            if(await browser.ExecuteScriptAsync("Boolean(document.querySelector('.dashboard-edit') && document.querySelector('.widget-resize'))")!="true")throw new IOException("Dashboard customization mode did not open.");
+            await browser.ExecuteScriptAsync("Array.from(document.querySelectorAll('button')).find(b=>b.textContent.trim()==='Add widget').click()");
+            await Task.Delay(350);
+            if(await browser.ExecuteScriptAsync("document.querySelectorAll('.widget-frame').length===5")!="true")throw new IOException("Dashboard add-widget regression.");
+            await browser.ExecuteScriptAsync("Array.from(document.querySelectorAll('button')).find(b=>b.textContent.trim()==='Reset layout').click()");
+            await Task.Delay(350);
+            if(await browser.ExecuteScriptAsync("document.querySelectorAll('.widget-frame').length===4")!="true")throw new IOException("Dashboard reset regression.");
+            await browser.ExecuteScriptAsync("Array.from(document.querySelectorAll('button')).find(b=>b.getAttribute('aria-label')==='Resources').click()");
+            await Task.Delay(350);
+            if(await browser.ExecuteScriptAsync("Boolean(document.querySelector('h1')?.textContent==='Resources' && document.body.innerText.includes('N/A') && document.body.innerText.includes('Application process breakdown'))")!="true")throw new IOException("Resource page unavailable-state regression.");
+            await browser.ExecuteScriptAsync("Array.from(document.querySelectorAll('button')).find(b=>b.getAttribute('aria-label')==='Settings').click()");
+            await Task.Delay(350);
+            if(await browser.ExecuteScriptAsync("document.body.innerText.includes('Check for updates')")!="true")throw new IOException("Update settings missing.");
+            result="PASS: Actual WebView2 ready handshake, idle overview, dashboard customization/add/reset, resource page unavailable state and updater controls. No worker launched.";exit=0;
         }catch(Exception ex){result="FAIL: "+ex.Message;}finally{window.Close();}};Application.Run(window);}File.WriteAllText(report,result+Environment.NewLine);return exit;}
     private void PostWeb(object msg){if(!webReady||closing||web==null||web.CoreWebView2==null)return;try{web.CoreWebView2.PostWebMessageAsJson(wire.Serialize(msg));}catch(Exception ex){LocalStore.Log("web-message-error",ex.Message);}}
     private string WebId(GameRule r){return r==null?null:RuleKey(r);}
@@ -50,7 +68,9 @@ internal sealed partial class MainWindow {
     private object WebGame(GameRule g){return new {id=WebId(g),appId=g.Id,name=g.Name,path=g.Path,aliases=g.Aliases,genre=Info(g).Genre,publisher=Info(g).Publisher,year=Info(g).Year,critic=Info(g).CriticScore,seller=Seller(g).Rank,installed=g.SteamId!=null&&installedSteam.Contains(g.SteamId),free=Info(g).Free,single=Info(g).Single,multi=Info(g).Multi,rank=Chart(g).Rank,trend=Chart(g).Previous>0?Chart(g).Previous-Chart(g).Rank:0,steamId=g.SteamId,status=Compatibility(g)};}
     private IEnumerable<GameRule> WebRules(){return all.Concat(queue.Items.Cast<GameRule>()).Concat(session==null?new GameRule[0]:new[]{session.Rule}).Concat(suspendedRule==null?new GameRule[0]:new[]{suspendedRule}).GroupBy(WebId).Select(g=>g.First());}
     private void SendCatalogue(){if(!webReady)return;sentCatalogue=all;PostWeb(new {type="catalogue",games=WebRules().Select(WebGame).ToArray(),metadataStatus=discoveryStatus,chartUtc=Metadata.ChartUtc});}
-    private string InstalledVersion(){
+    private string cachedInstalledVersion;
+    private string InstalledVersion(){if(cachedInstalledVersion!=null)return cachedInstalledVersion;return cachedInstalledVersion=ReadInstalledVersion();}
+    private string ReadInstalledVersion(){
         try{
             var root=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),@"Activity\LocalUpdates");
             var f=Path.Combine(root,"active.json");if(!File.Exists(f)||new FileInfo(f).Length>65536)return "5.3.0-preview";
@@ -113,9 +133,9 @@ internal sealed partial class MainWindow {
         case "repeat":loopQueue.Checked=BoolArg(m,"value");queueChanged=true;break;
         case "shuffle":var items=queue.Items.Cast<GameRule>().ToArray();int begin=ActiveQueueIndex()+1;var rng=new Random();RememberQueue();for(int i=items.Length-1;i>begin;i--){int j=rng.Next(begin,i+1);var tmp=items[i];items[i]=items[j];items[j]=tmp;}ReplaceQueue(items);queueChanged=true;break;
         case "undo":if(undoQueue.Count==0)throw new InvalidOperationException("Nothing to undo.");ReplaceQueue(undoQueue.Peek());undoQueue.Pop();queueChanged=true;break;
-        case "saveProfile":string pname=TextArg(m,"name").Trim();if(pname.Length<1||pname.Length>60||state.Profiles.Count>=50&&!state.Profiles.ContainsKey(pname))throw new ArgumentException("Profile name must be 1–60 characters; maximum 50 profiles.");state.Profiles[pname]=queue.Items.Cast<GameRule>().Select(g=>g.Copy()).ToList();break;
-        case "loadProfile":List<GameRule> profile;if(!state.Profiles.TryGetValue(TextArg(m,"name"),out profile))throw new ArgumentException("Unknown profile");if(rotation!=null)throw new InvalidOperationException("Stop rotation before replacing it with a profile.");RememberQueue();ReplaceQueue(profile);queueChanged=true;break;
-        case "deleteProfile":state.Profiles.Remove(TextArg(m,"name"));break;
+        case "saveProfile":string pname=TextArg(m,"name").Trim();if(pname.Length<1||pname.Length>60||state.Profiles.Count>=50&&!state.Profiles.ContainsKey(pname))throw new ArgumentException("Profile name must be 1–60 characters; maximum 50 profiles.");state.Profiles[pname]=queue.Items.Cast<GameRule>().Select(g=>g.Copy()).ToList();state.DurationProfiles[pname]=new DurationProfile{Min=state.RandomMin,Max=state.RandomMax,Enabled=state.RandomDurations,Reroll=state.RerollDurations};break;
+        case "loadProfile":List<GameRule> profile;if(!state.Profiles.TryGetValue(TextArg(m,"name"),out profile))throw new ArgumentException("Unknown profile");if(rotation!=null)throw new InvalidOperationException("Stop rotation before replacing it with a profile.");RememberQueue();ReplaceQueue(profile);DurationProfile dp;if(state.DurationProfiles.TryGetValue(TextArg(m,"name"),out dp)&&dp!=null&&dp.Min>=1&&dp.Max<=1440&&dp.Min<=dp.Max){state.RandomMin=dp.Min;state.RandomMax=dp.Max;state.RandomDurations=dp.Enabled;state.RerollDurations=dp.Reroll;}queueChanged=true;break;
+        case "deleteProfile":state.Profiles.Remove(TextArg(m,"name"));state.DurationProfiles.Remove(TextArg(m,"name"));break;
         case "rotate":if(session!=null||rotation!=null||suspendedRule!=null||queue.Items.Count<2)throw new InvalidOperationException("Stop current activity and add at least two games.");StartRotation();if(rotation==null)throw new InvalidOperationException(rotationNote);break;
         case "setting":bool v=BoolArg(m,"value");switch(TextArg(m,"key")){case "tray":trayOnMinimize.Checked=v;break;case "real":state.PauseForGames=v;break;case "discord":state.PauseWithoutDiscord=v;break;case "recovery":state.Recover=v;break;default:throw new ArgumentException("Unsupported setting.");}break;
         default:throw new ArgumentException("Unknown command.");}

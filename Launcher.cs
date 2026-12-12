@@ -506,12 +506,14 @@ internal static class Program
             DurationAllocator.Assign(durations,2,g=>g.Id!="5",60,60,new Random(7));Check(durations[0].Minutes==11&&durations[1].Minutes==22&&durations[2].Minutes==33&&durations[3].Minutes==60&&durations[4].Minutes==55,"random durations preserve past/current, locked and unselected rows",report);
             DurationAllocator.Assign(durations,0,null,15,25,new Random(8));Check(durations.Where(g=>!g.DurationLocked).All(g=>g.Minutes>=15&&g.Minutes<=25)&&durations[2].Minutes==33,"random duration bounds",report);
             bool badRange=false;try{DurationAllocator.Assign(durations,0,null,40,20,new Random(9));}catch(ArgumentException){badRange=true;}Check(badRange,"random duration invalid range rejection",report);
+            using(var own=Process.GetCurrentProcess()){var reader=new ResourceReader();reader.Read(own.Id,0,new int[0]);System.Threading.Thread.Sleep(150);var measured=reader.Read(own.Id,0,new int[0]);Check(measured.ramTotal.HasValue&&measured.ramTotal.Value>0&&measured.ram.HasValue&&measured.ram.Value>=0&&measured.ram.Value<=100,"Windows physical memory telemetry",report);Check(measured.hostMemory.HasValue&&measured.hostMemory.Value>0,"native private memory measurement",report);}
             string root;
             using (var s = WorkerSession.Start(rules[0])) {
                 root = s.Root; Check(s.Running && File.Exists(s.Image), "worker launched", report);
                 var watch = Stopwatch.StartNew(); IntPtr hwnd = IntPtr.Zero;
                 while (watch.ElapsedMilliseconds < 8000 && s.Running) { s.Process.Refresh(); hwnd = s.Process.MainWindowHandle; if (hwnd != IntPtr.Zero) break; System.Threading.Thread.Sleep(100); }
                 Check(hwnd != IntPtr.Zero, "worker main window exists", report);
+                for(int wait=0;wait<20&&!IsIconic(hwnd);wait++)System.Threading.Thread.Sleep(100);
                 Check(IsIconic(hwnd), "worker starts minimized", report);
             }
             Check(!Directory.Exists(root), "owned worker and staging directory cleanup", report);

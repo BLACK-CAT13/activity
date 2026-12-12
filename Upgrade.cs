@@ -75,7 +75,7 @@ internal sealed partial class MainWindow {
     }catch(Exception ex){discoveryStatus="Metadata unavailable: "+ex.Message;}finally{discoveryBusy=false;indexAll=false;SendWebState();}}
     private void RefreshChartsIfDue(){if(!LocalStore.TestMode&&all.Count>1&&!discoveryBusy&&webReady&&DateTime.UtcNow>=nextCharts){DateTime last;if(DateTime.TryParse(Metadata.ChartUtc,null,DateTimeStyles.RoundtripKind,out last)&&DateTime.UtcNow-last.ToUniversalTime()<TimeSpan.FromHours(6)){nextCharts=last.ToUniversalTime().AddHours(6);return;}RefreshDiscovery(true);}}
     private static bool Stale(string value,DateTime now){DateTime t;return !DateTime.TryParse(value,null,DateTimeStyles.RoundtripKind,out t)||now-t.ToUniversalTime()>TimeSpan.FromDays(30);}
-    private void RandomizeDurations(int begin,HashSet<string> ids,int low,int high){DurationAllocator.Assign(queue.Items.Cast<GameRule>().ToArray(),begin,ids==null?(Func<GameRule,bool>)null:g=>ids.Contains(WebId(g)),low,high,durationRng);}
+    private void RandomizeDurations(int begin,HashSet<string> ids,int low,int high){DurationAllocator.Assign(queue.Items.Cast<GameRule>().ToArray(),begin,ids==null?(Func<GameRule,bool>)null:(Func<GameRule,bool>)(g=>ids.Contains(WebId(g))),low,high,durationRng);}
     private void RememberQueue(){if(undoQueue.Count>=20)undoQueue.Clear();undoQueue.Push(queue.Items.Cast<GameRule>().Select(g=>g.Copy()).ToArray());}
     private string ActiveQueueId(){return rotation==null?null:rotation.Current.Id;}
     private int ActiveQueueIndex(){return rotation==null?-1:Array.FindIndex(queue.Items.Cast<GameRule>().ToArray(),g=>g.Id==rotation.Current.Id);}

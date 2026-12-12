@@ -18,3 +18,5 @@ This branch is not a stable release. Run INSTALL_PREVIEW.cmd only in a reviewed 
 - UI, native sensor behavior and Discord detection need real Windows acceptance. No cloud CI pass is claimed.
 
 Fuzzy-search logic: seven assertions executed against committed module in JavaScript; all passed. Native checks added for random ranges, selected rows, locks, prior rows and minimized startup; they must run on Windows. No browser or native test pass claimed for this preview.
+
+The native WebView2 smoke gate now checks the real dashboard, add/reset controls, unavailable resource page and update settings as well as idle startup. Windows physical memory and process private memory are tested in the native self-test. These tests have not been executed in this environment.
