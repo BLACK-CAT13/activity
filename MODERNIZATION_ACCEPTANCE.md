@@ -7,3 +7,5 @@
 - Enable extended hardware sensors and compare real values with trusted local readings. Unsupported/ambiguous hardware must display N/A. No privilege escalation.
 - Provision signing certificate only if desired; test valid, modified and unsigned manifests with a pinned public key before requiring signatures. Never publish a private key.
 - Release authorization: no modernization stable manifest until the owner confirms this candidate works. Do not replace the already-approved 5.3 manifest with untested source.
+
+Verify the complete staged SHA-256 file inventory and ephemeral signature test in the build output. The manifest and hashes do not substitute for actual Windows tests.

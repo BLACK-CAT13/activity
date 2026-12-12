@@ -1,6 +1,7 @@
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 $root = $PSScriptRoot
+& (Join-Path $root 'TestReleaseSecurity.ps1')
 $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 if (-not (Test-Path -LiteralPath $csc)) { throw 'Built-in x64 .NET Framework C# compiler not found.' }
 $source = $root
@@ -44,6 +45,12 @@ try {
     if ($smoke.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $webReport)) { throw 'WebView2 smoke test failed; inspect release/web-smoke.txt and confirm runtime installation.' }
     Copy-Item -LiteralPath (Join-Path $root 'LocalUpdate.ps1'),(Join-Path $root 'UpdateWindow.ps1'),(Join-Path $root 'ReleaseSecurity.ps1') -Destination $out -Force
     Get-FileHash -LiteralPath $final -Algorithm SHA256 | Format-List | Out-String | Set-Content -LiteralPath (Join-Path $out 'SHA256.txt')
+    $inventory=Join-Path $out 'SHA256-FILES.json'
+    if(Test-Path -LiteralPath $inventory){Remove-Item -LiteralPath $inventory -Force}
+    $files=@(Get-ChildItem -LiteralPath $out -Recurse -File | Sort-Object FullName | ForEach-Object {
+        [pscustomobject]@{path=$_.FullName.Substring($out.Length+1);sha256=(Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash}
+    })
+    ConvertTo-Json -InputObject $files -Depth 3 | Set-Content -LiteralPath $inventory -Encoding UTF8
     Write-Host "Build passed: $final"
 } finally {
     Remove-Item -LiteralPath $build -Recurse -Force -ErrorAction SilentlyContinue

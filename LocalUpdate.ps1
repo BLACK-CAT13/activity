@@ -122,7 +122,7 @@ function BackupSettings {
 function ConfirmManifest($m) {
     if ($m.schema -ne 1 -or $m.channel -cne $Channel -or $m.approved -isnot [bool] -or !$m.approved) { throw 'Manifest is not an approved update for the selected channel.' }
     if ($m.commit -isnot [string] -or $m.commit -cnotmatch '^[a-f0-9]{40}$') { throw 'Manifest must specify an exact full commit SHA.' }
-    if ($m.version -isnot [string] -or $m.version -cnotmatch '^[0-9]+\.[0-9]+\.[0-9]+(?:-(?:beta|dev)\.[0-9]+)?) { throw 'Invalid release version.' }
+    if ($m.version -isnot [string] -or $m.version -cnotmatch '^[0-9]+\.[0-9]+\.[0-9]+(?:-(?:beta|dev)\.[0-9]+)?$') { throw 'Invalid release version.' }
     if ($Channel -eq 'stable' -and $m.version -match '-') { throw 'Stable channel cannot contain prereleases.' }
     if (($m.sequence -isnot [int] -and $m.sequence -isnot [long]) -or $m.sequence -lt 1 -or $m.sequence -gt 2147483647) { throw 'Invalid release sequence.' }
     $publicKey=Join-Path $root 'trusted-release-key.xml'
@@ -246,6 +246,20 @@ try {
         $reportText = Get-Content -LiteralPath (Join-Path $release $report) -Raw
         if ($reportText -notmatch '(?m)^PASS:' -or $reportText -match '(?m)^FAIL:') { throw "Validation report did not pass: $report" }
     }
+    if(Test-Path -LiteralPath (Join-Path $release 'UpdateWindow.ps1')){
+        $integrity=Join-Path $release 'SHA256-FILES.json'
+        if(!(Test-Path -LiteralPath $integrity)){throw 'Modern release integrity inventory missing.'}
+        $items=@(Get-Content -LiteralPath $integrity -Raw | ConvertFrom-Json)
+        $actual=@(Get-ChildItem -LiteralPath $release -Recurse -File | Where-Object {$_.FullName -ne $integrity})
+        if($items.Count -ne $actual.Count){throw 'Release file inventory count mismatch.'}
+        $seen=[Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+        foreach($item in $items){
+            if($item.path -isnot [string] -or $item.path -match '(^[\\/]|:|(^|[\\/])\.\.?([\\/]|$))' -or !$seen.Add($item.path) -or $item.sha256 -cnotmatch '^[A-F0-9]{64}$'){throw 'Unsafe release inventory record.'}
+            $file=Join-Path $release $item.path
+            if(!(Test-Path -LiteralPath $file -PathType Leaf) -or (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash -cne $item.sha256){throw "Release integrity check failed: $($item.path)"}
+        }
+        Write-Host 'Complete staged release file inventory verified.'
+    }
     $entry = [pscustomobject]@{directory=$commit+'-'+[guid]::NewGuid().ToString('N');commit=$commit;version=$version;sequence=$sequence}
     $dest = VersionDir $entry
     Write-Host 'Build and native smoke tests passed. Existing installation has not been changed.'
@@ -258,140 +272,6 @@ try {
     if ($null -ne $s) { $previous = $s.active }
     WriteState $entry $previous
     try { StartVersion $entry -ValidateStartup } catch { if ($null -ne $s) { WriteState $s.active $s.previous; if (!(IsActivityOpen)) { try { StartVersion $s.active } catch { Write-Warning 'Previous version restored; open it with the desktop shortcut.' } } else { Write-Warning 'Previous pointer restored. Exit the failed app before restarting.' } } else { Remove-Item -LiteralPath $statePath -Force }; throw }
-    Write-Host "Activated $version. Previous managed binaries are retained."
-    Write-Host "Stable launcher: $(Join-Path $root 'Start Activity.cmd')"
-} catch {
-    $failed = $true
-    Write-Host ("Update stopped: "+$_.Exception.Message) -ForegroundColor Red
-} finally {
-    if ($stage -and (Test-Path -LiteralPath $stage)) { Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue }
-    if ($locked) { $mutex.ReleaseMutex() }
-    if ($null -ne $mutex) { $mutex.Dispose() }
-}
-if ($failed) { exit 1 }
-) { throw 'Invalid release version.' }
-    if (($m.sequence -isnot [int] -and $m.sequence -isnot [long]) -or $m.sequence -lt 1 -or $m.sequence -gt 2147483647) { throw 'Invalid release sequence.' }
-}
-function InstallLauncher {
-    Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'LocalUpdate.ps1') -Destination (Join-Path $root 'LocalUpdate.ps1') -Force
-    $launcher = @'
-@echo off
-powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File "%~dp0LocalUpdate.ps1" -Launch
-if errorlevel 1 pause
-'@
-    $rollbackCmd = @'
-@echo off
-powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File "%~dp0LocalUpdate.ps1" -Rollback
-pause
-'@
-    Set-Content -LiteralPath (Join-Path $root 'Start Activity.cmd') -Value $launcher -Encoding ASCII
-    Set-Content -LiteralPath (Join-Path $root 'Rollback Activity.cmd') -Value $rollbackCmd -Encoding ASCII
-    $desktop = [Environment]::GetFolderPath('DesktopDirectory')
-    if ($desktop -and (Test-Path -LiteralPath $desktop)) {
-        try {
-            $shell = New-Object -ComObject WScript.Shell
-            $linkPath = Join-Path $desktop 'Activity (Local Updates).lnk'
-            if (!(Test-Path -LiteralPath $linkPath)) {
-                $shortcut = $shell.CreateShortcut($linkPath)
-                $shortcut.TargetPath = Join-Path $root 'Start Activity.cmd'
-                $shortcut.WorkingDirectory = $root
-                $shortcut.Save()
-            }
-        } catch { Write-Warning "Could not create desktop shortcut: $_" }
-    }
-}
-try {
-    New-Item -ItemType Directory -Path $root,$versions -Force | Out-Null
-    $mutex = [Threading.Mutex]::new($false,'Local\Activity-LocalUpdate-v1')
-    try { $locked = $mutex.WaitOne(0) } catch [Threading.AbandonedMutexException] { $locked = $true }
-    if (!$locked) { throw 'Another Activity update is already in progress.' }
-    $s = ReadState
-    if ($Launch) {
-        if ($null -eq $s) { throw 'Activity local installation not found.' }
-        if (IsActivityOpen) { throw 'Activity is already running.' }
-        StartVersion $s.active
-        return
-    }
-    if ($Rollback) {
-        if ($null -eq $s -or $null -eq $s.previous) { throw 'No previous managed version is available.' }
-        $old = VersionDir $s.previous
-        if (!(Test-Path -LiteralPath (Join-Path $old 'GameActivityLab.exe') -PathType Leaf)) { throw 'Previous executable is missing.' }
-        Write-Host "Rollback to $($s.previous.version). Application binaries only; settings remain unchanged."
-        if (!(AskStep 'Type ROLLBACK to confirm' 'ROLLBACK')) { return }
-        RequireClosed
-        BackupSettings
-        WriteState $s.previous $s.active
-        try { StartVersion $s.previous } catch { WriteState $s.active $s.previous; throw }
-        return
-    }
-    if (!(Get-Command git.exe -ErrorAction SilentlyContinue)) { throw 'Install Git for Windows and sign in using Git Credential Manager.' }
-    if (!(Get-Command npm.cmd -ErrorAction SilentlyContinue)) { throw 'Install Node.js LTS with npm and reopen Activity.' }
-    $stage = Join-Path $root ('staging-'+[guid]::NewGuid().ToString('N'))
-    New-Item -ItemType Directory -Path $stage | Out-Null
-    $checkout = Join-Path $stage 'source'
-    if ($Bootstrap -or $Candidate) {
-        if ($Candidate -and $null -eq $s) { throw 'No managed installation. Use the bootstrap first.' }
-        if ($Bootstrap -and $null -ne $s) { throw 'A managed installation already exists. Use Check for updates.' }
-        $remote = GitText -Arguments @('-C',$PSScriptRoot,'remote','get-url','origin')
-        if ($remote -cne $origin -and $remote -cne 'https://github.com/BLACK-CAT13/activity') { throw 'Unexpected bootstrap repository origin.' }
-        $commit = GitText -Arguments @('-C',$PSScriptRoot,'rev-parse','HEAD')
-        if ($commit -cnotmatch '^[a-f0-9]{40}$') { throw 'Invalid bootstrap commit.' }
-        $dirty = GitText -Arguments @('-C',$PSScriptRoot,'status','--porcelain','--untracked-files=no')
-        if ($dirty) { throw 'Tracked source has local changes. Use a clean checkout.' }
-        $version = '5.3.0-preview'
-        $sequence = 0
-        if ($Candidate) { $sequence = $s.active.sequence }
-        Write-Host "Reviewed local preview from $commit. This is not a stable release."
-        if (!(AskStep 'Type BUILD to explicitly authorize building this source' 'BUILD')) { return }
-        GitRun -Arguments @('clone','--no-hardlinks','--no-checkout','--',$PSScriptRoot,$checkout)
-    } else {
-        if ($null -eq $s) { throw 'This installation is not managed. Run the one-time bootstrap first.' }
-        Write-Host "Installed: $($s.active.version) ($($s.active.commit))"
-        GitRun -Arguments @('init',$checkout)
-        GitRun -Arguments @('-C',$checkout,'remote','add','origin',$origin)
-        GitRun -Arguments @('-C',$checkout,'fetch','--no-tags','origin','refs/heads/main:refs/remotes/origin/main')
-        $manifestPaths = GitText -Arguments @('-C',$checkout,'ls-tree','--name-only','-r','refs/remotes/origin/main','--','updates/stable.json')
-        if ($manifestPaths -cne 'updates/stable.json') { Write-Host 'No approved stable update has been published.'; return }
-        $m = (GitText -Arguments @('-C',$checkout,'show','refs/remotes/origin/main:updates/stable.json')) | ConvertFrom-Json
-        ConfirmManifest $m
-        if ($m.sequence -le $s.active.sequence) { Write-Host 'No newer approved stable update.'; return }
-        $commit = $m.commit
-        $version = $m.version
-        $sequence = $m.sequence
-        & git.exe -C $checkout merge-base --is-ancestor $commit refs/remotes/origin/main
-        if ($LASTEXITCODE -ne 0) { throw 'Approved commit is not in the main branch history.' }
-        Write-Host "Approved update: $version (sequence $sequence)"
-        Write-Host "Exact source commit: $commit"
-        Write-Host 'This executes the approved repository build script and installs its dependencies under your Windows account.'
-        if (!(AskStep 'Type BUILD to authorize this update' 'BUILD')) { return }
-    }
-    GitRun -Arguments @('-C',$checkout,'checkout','--detach',$commit)
-    if ((GitText -Arguments @('-C',$checkout,'rev-parse','HEAD')) -cne $commit) { throw 'Checked-out commit verification failed.' }
-    $build = Join-Path $checkout 'Build.ps1'
-    if (!(Test-Path -LiteralPath $build -PathType Leaf)) { throw 'Approved source is missing Build.ps1.' }
-    $powershell = Join-Path $env:WINDIR 'System32\WindowsPowerShell\v1.0\powershell.exe'
-    & $powershell -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File $build
-    if ($LASTEXITCODE -ne 0) { throw 'Update build or native tests failed; existing installation unchanged.' }
-    $release = Join-Path $checkout 'release'
-    foreach ($file in @('GameActivityLab.exe','Microsoft.Web.WebView2.Core.dll','Microsoft.Web.WebView2.WinForms.dll','WebView2Loader.dll','ui\index.html','ui\styles.css','ui\bundle.js','self-test.txt','web-smoke.txt','LocalUpdate.ps1')) {
-        if (!(Test-Path -LiteralPath (Join-Path $release $file) -PathType Leaf)) { throw "Missing build output: $file" }
-    }
-    foreach ($report in @('self-test.txt','web-smoke.txt')) {
-        $reportText = Get-Content -LiteralPath (Join-Path $release $report) -Raw
-        if ($reportText -notmatch '(?m)^PASS:' -or $reportText -match '(?m)^FAIL:') { throw "Validation report did not pass: $report" }
-    }
-    $entry = [pscustomobject]@{directory=$commit+'-'+[guid]::NewGuid().ToString('N');commit=$commit;version=$version;sequence=$sequence}
-    $dest = VersionDir $entry
-    Write-Host 'Build and native smoke tests passed. Existing installation has not been changed.'
-    if (!(AskStep 'Type INSTALL to activate the staged build' 'INSTALL')) { Write-Host 'Activation cancelled. Current installation unchanged.'; return }
-    RequireClosed
-    BackupSettings
-    Move-Item -LiteralPath $release -Destination $dest
-    if ($Bootstrap) { InstallLauncher }
-    $previous = $null
-    if ($null -ne $s) { $previous = $s.active }
-    WriteState $entry $previous
-    try { StartVersion $entry } catch { if ($null -ne $s) { WriteState $s.active $s.previous } else { Remove-Item -LiteralPath $statePath -Force }; throw }
     Write-Host "Activated $version. Previous managed binaries are retained."
     Write-Host "Stable launcher: $(Join-Path $root 'Start Activity.cmd')"
 } catch {
