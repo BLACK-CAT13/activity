@@ -10,3 +10,5 @@ Use Settings > Software updates > Release channel. The beta is approved for user
 - 6.1.0-beta.2: same full UI redesign with the same worker compiler isolation repair. Native rebuild pending. No worker behavior or dependencies changed.
 
 - 6.2.0-beta.1: improved saved queue/profile management, reorderable rotation tools, persistent compact sidebar, local notes notebook, native and WebView2 UX tests. 16 workspace, 8221 visual and nine fuzzy assertions passed in JavaScript; Windows acceptance pending. Stable channel unchanged.
+
+- 6.2.1-beta.1: restore missing rotate bridge dispatch, distinguish new notes from existing-note edits, clear editor after creation, add Save as new and include notebook files in update backups. All 38 literal frontend command names matched native handlers; existing 8246 JavaScript assertions passed. Expanded native/WebView2 regression tests await Windows execution. Stable unchanged.
