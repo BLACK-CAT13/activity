@@ -16,3 +16,5 @@ This branch is not a stable release. Run INSTALL_PREVIEW.cmd only in a reviewed 
 - Existing .NET Framework build and JSON persistence intentionally retained; migration to modern .NET and SQLite is separate and requires compatibility/migration validation.
 - NVIDIA NVML device 0 only; no AMD/Intel GPU sensors, CPU temperature, per-core readings or fan RPM. No automatic post-launch rollback or code signing.
 - UI, native sensor behavior and Discord detection need real Windows acceptance. No cloud CI pass is claimed.
+
+Fuzzy-search logic: seven assertions executed against committed module in JavaScript; all passed. Native checks added for random ranges, selected rows, locks, prior rows and minimized startup; they must run on Windows. No browser or native test pass claimed for this preview.

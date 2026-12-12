@@ -197,7 +197,7 @@ try {
     $previous = $null
     if ($null -ne $s) { $previous = $s.active }
     WriteState $entry $previous
-    try { StartVersion $entry } catch { if ($null -ne $s) { WriteState $s.active $s.previous }; throw }
+    try { StartVersion $entry } catch { if ($null -ne $s) { WriteState $s.active $s.previous } else { Remove-Item -LiteralPath $statePath -Force }; throw }
     Write-Host "Activated $version. Previous managed binaries are retained."
     Write-Host "Stable launcher: $(Join-Path $root 'Start Activity.cmd')"
 } catch {
