@@ -53,6 +53,7 @@ try {
     if (!$smoke.WaitForExit(60000)) { Stop-Process -Id $smoke.Id -Force; throw 'WebView2 smoke test timed out.' }
     if (Test-Path -LiteralPath $webReport) { Get-Content -LiteralPath $webReport }
     if ($smoke.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $webReport)) { throw 'WebView2 smoke test failed; inspect release/web-smoke.txt and confirm runtime installation.' }
+    Copy-Item -LiteralPath (Join-Path $root 'LocalUpdate.ps1') -Destination $out -Force
     Get-FileHash -LiteralPath $final -Algorithm SHA256 | Format-List | Out-String | Set-Content -LiteralPath (Join-Path $out 'SHA256.txt')
     Write-Host "Build passed: $final"
 } finally {
