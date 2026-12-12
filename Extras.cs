@@ -44,8 +44,9 @@ internal static class LocalStore {
     }
     public static bool ValidId(string id) { return !String.IsNullOrEmpty(id) && id.Length<=25 && id.All(c=>c>='0'&&c<='9'); }
     public static bool ValidIcon(string hash) { return !String.IsNullOrEmpty(hash) && hash.Length>=16 && hash.Length<=64 && hash.All(c=>Uri.IsHexDigit(c)); }
-    public static Preferences Load() { if(!File.Exists(StateFile)) return new Preferences(); if(new FileInfo(StateFile).Length>16*1024*1024) throw new IOException("Settings too large"); return Decode(File.ReadAllText(StateFile)); }
-    public static void Save(string data) { SaveAt(StateFile,data); }
+    public static readonly string DatabaseFile=Path.Combine(Root,"activity.sqlite3");
+    public static Preferences Load() { return SqliteState.Load(StateFile,DatabaseFile); }
+    public static void Save(string data) { SqliteState.Save(StateFile,DatabaseFile,data); }
     public static void SaveAt(string path,string data) { Directory.CreateDirectory(Path.GetDirectoryName(path)); string tmp=path+"."+Guid.NewGuid().ToString("N")+".tmp"; try {File.WriteAllText(tmp,data,new UTF8Encoding(false)); if(File.Exists(path)) File.Replace(tmp,path,path+".bak"); else File.Move(tmp,path);} finally {if(File.Exists(tmp)) File.Delete(tmp);} }
     public static void Log(string kind,string message) { try { Directory.CreateDirectory(Root); string path=Path.Combine(Root,"diagnostics.jsonl"); if(File.Exists(path)&&new FileInfo(path).Length>2*1024*1024){ string old=path+".old"; if(File.Exists(old)) File.Delete(old); File.Move(path,old); } File.AppendAllText(path,Serializer().Serialize(new {utc=DateTime.UtcNow.ToString("o"),kind=kind,message=message})+Environment.NewLine); } catch(IOException){} catch(UnauthorizedAccessException){} }
     public static void CleanStale() {

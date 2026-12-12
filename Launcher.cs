@@ -500,7 +500,7 @@ internal static class Program
             Check(once.Advance() && once.Next == null && !once.Advance(), "non-repeating queue finishes", report);
             bool rejected = false;
             try { new RotationPlan(new[] { rules[0], rules[0] }, TimeSpan.FromHours(2), true); } catch (ArgumentException) { rejected = true; }
-            Check(rejected, "duplicate game IDs rejected", report); ExtrasTests.Run(report); UpgradeTests.Run(report);
+            Check(rejected, "duplicate game IDs rejected", report); ExtrasTests.Run(report); UpgradeTests.Run(report); SqliteState.Test(report);
             var pref=new Preferences{RandomMin=30,RandomMax=60,RandomDurations=true,RerollDurations=true,ResourceSeconds=5};pref.Queue.Add(new GameRule{Id="7",Name="Lock fixture",Path="neutral.exe",Minutes=45,DurationLocked=true});var restored=LocalStore.Decode(LocalStore.Encode(pref));Check(restored.Queue[0].DurationLocked&&restored.Queue[0].Minutes==45&&restored.RandomMin==30&&restored.RandomMax==60&&restored.RandomDurations&&restored.RerollDurations&&restored.ResourceSeconds==5,"random duration settings and lock persistence",report);
             var durations=new[]{new GameRule{Id="1",Minutes=11},new GameRule{Id="2",Minutes=22},new GameRule{Id="3",Minutes=33,DurationLocked=true},new GameRule{Id="4",Minutes=44},new GameRule{Id="5",Minutes=55}};
             DurationAllocator.Assign(durations,2,g=>g.Id!="5",60,60,new Random(7));Check(durations[0].Minutes==11&&durations[1].Minutes==22&&durations[2].Minutes==33&&durations[3].Minutes==60&&durations[4].Minutes==55,"random durations preserve past/current, locked and unselected rows",report);

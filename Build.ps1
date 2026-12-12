@@ -13,37 +13,23 @@ New-Item -ItemType Directory -Path $out -Force | Out-Null
 $build = Join-Path $env:TEMP ('GAL-build-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $build | Out-Null
 try {
-    Write-Host 'Downloading pinned Microsoft WebView2 SDK...'
-    $version = '1.0.4370.26'
-    $archive = Join-Path $build 'webview2.zip'
-    $pkg = Join-Path $build 'webview2'
-    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-    Invoke-WebRequest -UseBasicParsing -Uri "https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/$version/microsoft.web.webview2.$version.nupkg" -OutFile $archive
-    Expand-Archive -LiteralPath $archive -DestinationPath $pkg
-    $core = Join-Path $pkg 'lib\net462\Microsoft.Web.WebView2.Core.dll'
-    $forms = Join-Path $pkg 'lib\net462\Microsoft.Web.WebView2.WinForms.dll'
-    if (!(Test-Path $core) -or !(Test-Path $forms)) { throw 'Unexpected WebView2 package layout.' }
-    $loader = Get-ChildItem $pkg -Recurse -Filter WebView2Loader.dll | Where-Object { $_.FullName -match '(win-x64|\\x64\\)' } | Select-Object -First 1
-    if (!$loader) { throw 'x64 WebView2 loader not found.' }
-    Copy-Item $core,$forms,$loader.FullName -Destination $build
-    $worker = Join-Path $build 'Worker.exe' 
-    $launcher = Join-Path $build 'GameActivityLab.exe'
-    Write-Host 'Compiling x64 WinForms worker...'
+    if (!(Get-Command dotnet.exe -ErrorAction SilentlyContinue)) { throw 'Install the .NET 10 SDK (x64) before building this modernization candidate.' }
+    $sdks = & dotnet.exe --list-sdks
+    if ($LASTEXITCODE -ne 0 -or !($sdks -match '^10\.')) { throw '.NET 10 SDK is required.' }
+    $worker = Join-Path $build 'Worker.exe'
+    Write-Host 'Compiling the lightweight unchanged Framework worker...'
     & $csc /nologo /target:winexe /platform:x64 /optimize+ /codepage:65001 "/out:$worker" /reference:System.Windows.Forms.dll (Join-Path $source 'Worker.cs')
     if ($LASTEXITCODE -ne 0) { throw 'Worker compilation failed.' }
-    Write-Host 'Compiling WebView2 desktop host with embedded worker...'
-    & $csc /nologo /target:winexe /platform:x64 /optimize+ /codepage:65001 "/out:$launcher" "/win32icon:$root\Activity.ico" "/resource:$worker,GAL.Worker" /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll /reference:System.Core.dll (Join-Path $source 'Launcher.cs') (Join-Path $source 'Extras.cs') (Join-Path $source 'Modern.cs') (Join-Path $source 'WebHost.cs') (Join-Path $source 'Upgrade.cs') (Join-Path $source 'Resources.cs') "/reference:$core" "/reference:$forms"
-    if ($LASTEXITCODE -ne 0) { throw 'Launcher compilation failed.' }
-    Write-Host 'Running native Windows self-test (a neutral test window will open briefly)...'
+    Write-Host 'Publishing modern .NET 10 Windows x64 desktop host...'
+    & dotnet.exe publish (Join-Path $root 'Activity.csproj') -c Release -r win-x64 --self-contained true -o $out "-p:WorkerPath=$worker"
+    if ($LASTEXITCODE -ne 0) { throw '.NET 10 publish failed.' }
+    $final = Join-Path $out 'GameActivityLab.exe'
     $report = Join-Path $out 'self-test.txt'
     if (Test-Path -LiteralPath $report) { Remove-Item -LiteralPath $report }
-    $p = Start-Process -FilePath $launcher -ArgumentList ('--self-test "' + $report + '"') -PassThru
+    $p = Start-Process -FilePath $final -ArgumentList ('--self-test "' + $report + '"') -PassThru
     if (!$p.WaitForExit(120000)) { Stop-Process -Id $p.Id -Force; throw 'Native self-test timed out.' }
     if (Test-Path -LiteralPath $report) { Get-Content -LiteralPath $report }
-    if ($p.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $report)) { throw 'Native self-test failed; inspect release/self-test.txt.' }
-    $final = Join-Path $out 'GameActivityLab.exe'
-    Copy-Item -LiteralPath $launcher -Destination $final -Force
-    Copy-Item $core,$forms,$loader.FullName -Destination $out -Force
+    if ($p.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $report)) { throw 'Native self-test failed.' }
     $uiOut = Join-Path $out 'ui'
     New-Item -ItemType Directory -Path $uiOut -Force | Out-Null
     foreach ($name in @('index.html','styles.css','bundle.js')) { Copy-Item (Join-Path (Join-Path $root 'ui') $name) -Destination $uiOut -Force }
