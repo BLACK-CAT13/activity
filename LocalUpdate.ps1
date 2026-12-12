@@ -53,11 +53,42 @@ function VersionDir($entry) {
     if ($null -eq $entry -or $entry.directory -cnotmatch '^[a-f0-9]{40}-[a-f0-9]{32}$') { throw 'Invalid installed version record.' }
     return (Join-Path $versions $entry.directory)
 }
-function StartVersion($entry) {
+function StartVersion($entry,[switch]$ValidateStartup) {
     $dir = VersionDir $entry
     $exe = Join-Path $dir 'GameActivityLab.exe'
     if (!(Test-Path -LiteralPath $exe -PathType Leaf)) { throw 'Installed executable missing. Use rollback or repair.' }
-    Start-Process -FilePath $exe -WorkingDirectory $dir
+    if (!$ValidateStartup -or !(Test-Path -LiteralPath (Join-Path $dir 'UpdateWindow.ps1'))) {
+        Start-Process -FilePath $exe -WorkingDirectory $dir
+        return
+    }
+    $token=[guid]::NewGuid().ToString('N')
+    $marker=Join-Path $root ('ready-'+$token+'.txt')
+    $old=$env:ACTIVITY_UPDATE_READY
+    $p=$null
+    try{
+        $env:ACTIVITY_UPDATE_READY=$token
+        $p=Start-Process -FilePath $exe -WorkingDirectory $dir -PassThru
+        $deadline=[DateTime]::UtcNow.AddSeconds(40)
+        while([DateTime]::UtcNow -lt $deadline){
+            if($p.HasExited){throw "Updated app exited before readiness (code $($p.ExitCode))."}
+            if(Test-Path -LiteralPath $marker){
+                if((Get-Content -LiteralPath $marker -Raw).Trim() -ceq [string]$p.Id){
+                    Start-Sleep -Seconds 2
+                    if(!$p.HasExited){return}
+                    throw 'Updated app exited immediately after readiness.'
+                }
+            }
+            Start-Sleep -Milliseconds 250
+        }
+        throw 'Updated app did not confirm a rendered idle dashboard.'
+    }catch{
+        if($null -ne $p -and !$p.HasExited){$null=$p.CloseMainWindow();$null=$p.WaitForExit(5000)}
+        throw
+    }finally{
+        $env:ACTIVITY_UPDATE_READY=$old
+        if($null -ne $p){$p.Dispose()}
+        if(Test-Path -LiteralPath $marker){Remove-Item -LiteralPath $marker -Force -ErrorAction SilentlyContinue}
+    }
 }
 function WriteState($active,$previous) {
     $tmp = Join-Path $root ('active-'+[guid]::NewGuid().ToString('N')+'.tmp')
@@ -217,7 +248,7 @@ try {
     $previous = $null
     if ($null -ne $s) { $previous = $s.active }
     WriteState $entry $previous
-    try { StartVersion $entry } catch { if ($null -ne $s) { WriteState $s.active $s.previous } else { Remove-Item -LiteralPath $statePath -Force }; throw }
+    try { StartVersion $entry -ValidateStartup } catch { if ($null -ne $s) { WriteState $s.active $s.previous; if (!(IsActivityOpen)) { try { StartVersion $s.active } catch { Write-Warning 'Previous version restored; open it with the desktop shortcut.' } } else { Write-Warning 'Previous pointer restored. Exit the failed app before restarting.' } } else { Remove-Item -LiteralPath $statePath -Force }; throw }
     Write-Host "Activated $version. Previous managed binaries are retained."
     Write-Host "Stable launcher: $(Join-Path $root 'Start Activity.cmd')"
 } catch {

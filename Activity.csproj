@@ -23,7 +23,7 @@
     <EmbeddedResource Include="$(WorkerPath)" LogicalName="GAL.Worker" />
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4370.26" />
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.0" />
-    <PackageReference Include="System.Diagnostics.PerformanceCounter" Version="10.0.0" />
+    <PackageReference Include="LibreHardwareMonitorLib" Version="0.9.6" />
   </ItemGroup>
   <Target Name="ValidateEmbeddedWorker" BeforeTargets="BeforeBuild">
     <Error Condition="'$(WorkerPath)' == '' Or !Exists('$(WorkerPath)')" Text="Build the unchanged lightweight .NET Framework worker first using Build.ps1." />

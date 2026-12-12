@@ -22,7 +22,7 @@ public sealed class Preferences {
     public List<ActivityRecord> History = new List<ActivityRecord>();
     public Dictionary<string,List<GameRule>> Profiles = new Dictionary<string,List<GameRule>>();
     public Dictionary<string,DurationProfile> DurationProfiles = new Dictionary<string,DurationProfile>();
-    public int RandomMin=60, RandomMax=180; public int ResourceSeconds=1; public bool RandomDurations, RerollDurations;
+    public int RandomMin=60, RandomMax=180; public int ResourceSeconds=1; public bool ExtendedSensors; public bool RandomDurations, RerollDurations;
     public int DefaultMinutes = 120; public bool Repeat = true, Tray = true, Recover = true, PauseForGames = true, PauseWithoutDiscord = true;
     public string Theme = "Light", Accent = "Indigo"; public int Hue = -1, Tint = 40, TextScale = 100;
 }
@@ -106,7 +106,7 @@ internal sealed partial class MainWindow {
     private void AttachNavigation(TableLayoutPanel shell,Control body) { BuildNavigation(shell,body); }
     private void ShowPage(Control c){if(c==null)return;foreach(Control item in pageHost.Controls)item.Visible=item==c;c.BringToFront();}
     private void InitializeExtras(){
-        try {state=LocalStore.Load();}catch(Exception ex){LocalStore.Log("settings-load-error",ex.Message);MessageBox.Show("Settings could not be loaded. Defaults will be used. Existing file will be retained as backup.\n"+ex.Message);}
+        try {state=LocalStore.Load();}catch(Exception ex){LocalStore.Log("settings-load-error",ex.Message);throw new IOException("Settings could not be loaded; startup stopped to protect existing data.",ex);}
         foreach(var item in state.History.Where(h=>!h.EndedUtc.HasValue))item.Result="Interrupted — end time unknown";
         foreach(var g in state.Queue)queue.Items.Add(g);minutes.Value=state.DefaultMinutes;loopQueue.Checked=state.Repeat;trayOnMinimize.Checked=state.Tray;
         queue.AllowDrop=true;queue.MouseDown+=delegate(object sender,MouseEventArgs e){dragIndex=queue.IndexFromPoint(e.Location);};queue.MouseMove+=delegate(object sender,MouseEventArgs e){if(rotation==null&&e.Button==MouseButtons.Left&&dragIndex>=0&&dragIndex<queue.Items.Count){int old=dragIndex;dragIndex=-1;queue.DoDragDrop(old,DragDropEffects.Move);}};

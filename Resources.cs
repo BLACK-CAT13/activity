@@ -9,7 +9,8 @@ using System.Windows.Forms;
 
 internal sealed class ResourceSample {
     public double? cpu,ram,ramUsed,ramTotal,gpu,vram,vramUsed,vramTotal,gpuTemp,gpuPower,gpuFan,gpuClock,appMemory,appCpu;
-    public string gpuName, gpuStatus, timestamp;
+    public string gpuName, gpuStatus, timestamp, sensorStatus;
+    public double? cpuTemp,gpuFanRpm; public CoreReading[] cores;
     public double? hostMemory,workerMemory,webMemory,hostCpu,workerCpu,webCpu;
 }
 internal sealed class ResourceReader {
@@ -45,7 +46,9 @@ internal sealed class ResourceReader {
     private DateTime previousTime;
     private const double GiB=1073741824.0;
     private const double MiB=1048576.0;
-    public ResourceSample Read(int host,int worker,int[] webIds) {
+    private readonly HardwareSensors extended=new HardwareSensors();
+    public void Close(){extended.Dispose();}
+    public ResourceSample Read(int host,int worker,int[] webIds,bool useExtended=false) {
         var s=new ResourceSample{timestamp=DateTime.UtcNow.ToString("o"),gpuStatus="NVIDIA NVML unavailable"};
         FT i,k,u;
         if(GetSystemTimes(out i,out k,out u)){ulong total=k.Value+u.Value,idle=i.Value;if(haveCpu&&total>prevTotal&&idle>=prevIdle)s.cpu=Math.Max(0,Math.Min(100,100.0*(1-(double)(idle-prevIdle)/(total-prevTotal))));prevIdle=idle;prevTotal=total;haveCpu=true;}
@@ -70,7 +73,7 @@ internal sealed class ResourceReader {
             if(nvmlDeviceGetPowerUsage(h,out v)==0)s.gpuPower=v/1000.0;
             if(nvmlDeviceGetFanSpeed(h,out v)==0)s.gpuFan=v;
             if(nvmlDeviceGetClockInfo(h,0,out v)==0)s.gpuClock=v;
-        }catch(DllNotFoundException){}catch(EntryPointNotFoundException){s.gpuStatus="NVML API unavailable";}catch(Exception ex){s.gpuStatus="NVML: "+ex.Message;}finally{if(init)try{nvmlShutdown();}catch{}}
+        }catch(DllNotFoundException){}catch(EntryPointNotFoundException){s.gpuStatus="NVML API unavailable";}catch(Exception ex){s.gpuStatus="NVML: "+ex.Message;}finally{if(init)try{nvmlShutdown();}catch{}extended.Apply(s,useExtended);}
         return s;
     }
 }
@@ -86,8 +89,9 @@ internal sealed partial class MainWindow {
             int worker=session!=null&&session.Running?session.Process.Id:0;
             var ids=new List<int>();
             try{if(web!=null&&web.CoreWebView2!=null)foreach(var p in web.CoreWebView2.Environment.GetProcessInfos())ids.Add(p.ProcessId);}catch{}
-            var sample=await Task.Run(()=>resourceReader.Read(host,worker,ids.ToArray()));
+            bool useExtended=state.ExtendedSensors;
+            var sample=await Task.Run(()=>resourceReader.Read(host,worker,ids.ToArray(),useExtended));
             if(!closing)PostWeb(new{type="resources",sample});
-        }catch(Exception ex){LocalStore.Log("resource-sample",ex.Message);}finally{resourceBusy=false;}
+        }catch(Exception ex){LocalStore.Log("resource-sample",ex.Message);}finally{resourceBusy=false;if(closing)resourceReader.Close();}
     }
 }

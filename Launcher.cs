@@ -458,7 +458,7 @@ internal sealed partial class MainWindow : Form
             metrics.Text = String.Format("Private {0:F1} MiB  |  RAM {1:F1} MiB  |  CPU {2:F2}s", p.PrivateMemorySize64 / 1048576.0, p.WorkingSet64 / 1048576.0, p.TotalProcessorTime.TotalSeconds);
         } catch (Exception ex) { metrics.Text = "Metrics unavailable: " + ex.Message; }
     }
-    private void OnClosing(object sender, FormClosingEventArgs e) { if (switching) { e.Cancel = true; return; } suspendedRule=null; CancelRotation("Rotation off."); closing = true; SaveState(); if (!StopSession() && e.CloseReason != CloseReason.WindowsShutDown) { closing = false; e.Cancel = true; return; } ShutdownExtras(); DisposeModern(); if(web!=null)web.Dispose(); timer.Stop(); timer.Dispose(); tray.Visible = false; tray.Dispose(); }
+    private void OnClosing(object sender, FormClosingEventArgs e) { if (switching) { e.Cancel = true; return; } suspendedRule=null; CancelRotation("Rotation off."); closing = true; SaveState(); if (!StopSession() && e.CloseReason != CloseReason.WindowsShutDown) { closing = false; e.Cancel = true; return; } if(!resourceBusy)resourceReader.Close(); ShutdownExtras(); DisposeModern(); if(web!=null)web.Dispose(); timer.Stop(); timer.Dispose(); tray.Visible = false; tray.Dispose(); }
 }
 internal static class Program
 {
