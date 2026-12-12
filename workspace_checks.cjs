@@ -1,0 +1,13 @@
+const assert=require('node:assert/strict');
+const {cleanOrder,reorder,validName,matchingName,duration,filterNotes,emptyNote}=require('./ui/workspace-model.js');
+const all=['preferences','random','profiles','help'];
+assert.deepEqual(cleanOrder(['profiles','profiles','bad']),['profiles','preferences','random','help']);
+assert.deepEqual(reorder(all,'profiles','preferences'),['profiles','preferences','random','help']);
+assert.deepEqual(reorder(all,'preferences','help'),['random','profiles','help','preferences']);
+assert.deepEqual(reorder(all,'unknown','help'),all);
+assert.equal(validName('  Night  '),true);assert.equal(validName(' '),false);assert.equal(validName('x\nx'),false);assert.equal(validName('x'.repeat(61)),false);
+assert.equal(matchingName(['Night'],' night '),'Night');assert.equal(matchingName(['Night','night'],'night'),'night');assert.equal(matchingName(['Night'],'new'),null);
+assert.equal(duration(125),'2h 5m');
+const notes=[{title:'GPU bug',body:'Resize',kind:'Bug',resolved:false},{title:'Idea',body:'GPU',kind:'Idea',resolved:true}];
+assert.equal(filterNotes(notes,'gpu','Bug','Open').length,1);assert.equal(filterNotes(notes,'gpu','All','Resolved').length,1);assert.equal(filterNotes(notes,'missing','All','All').length,0);assert.equal(emptyNote().id,'');
+console.log('PASS: 16 workspace ordering, profile name and notes filtering assertions');

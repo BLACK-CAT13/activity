@@ -9,7 +9,7 @@ $source = $root
 $npm = Get-Command npm.cmd -ErrorAction SilentlyContinue
 if (-not $npm) { throw 'Node.js LTS (including npm) is required for the first build. Install from https://nodejs.org/ and reopen the terminal.' }
 Push-Location (Join-Path $root 'ui')
-try { & node.exe (Join-Path $root 'visual_checks.cjs'); if ($LASTEXITCODE -ne 0) { throw 'Visual system regression tests failed.' }; & node.exe (Join-Path $root 'search_checks.cjs'); if ($LASTEXITCODE -ne 0) { throw 'Fuzzy search regression tests failed.' }; if (Test-Path -LiteralPath 'package-lock.json') { & npm.cmd ci --no-audit --no-fund } else { & npm.cmd install --no-audit --no-fund }; if ($LASTEXITCODE -ne 0) { throw 'Frontend dependency install failed.' }; & npm.cmd run build; if ($LASTEXITCODE -ne 0) { throw 'Frontend build failed.' } } finally { Pop-Location }
+try { & node.exe (Join-Path $root 'workspace_checks.cjs'); if ($LASTEXITCODE -ne 0) { throw 'Workspace regression tests failed.' }; & node.exe (Join-Path $root 'visual_checks.cjs'); if ($LASTEXITCODE -ne 0) { throw 'Visual system regression tests failed.' }; & node.exe (Join-Path $root 'search_checks.cjs'); if ($LASTEXITCODE -ne 0) { throw 'Fuzzy search regression tests failed.' }; if (Test-Path -LiteralPath 'package-lock.json') { & npm.cmd ci --no-audit --no-fund } else { & npm.cmd install --no-audit --no-fund }; if ($LASTEXITCODE -ne 0) { throw 'Frontend dependency install failed.' }; & npm.cmd run build; if ($LASTEXITCODE -ne 0) { throw 'Frontend build failed.' } } finally { Pop-Location }
 $out = Join-Path $root 'release'
 New-Item -ItemType Directory -Path $out -Force | Out-Null
 $build = Join-Path $env:TEMP ('GAL-build-' + [guid]::NewGuid().ToString('N'))
