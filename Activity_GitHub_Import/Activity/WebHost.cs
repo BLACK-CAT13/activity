@@ -1,0 +1,109 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Web.Script.Serialization;
+using System.Windows.Forms;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.WinForms;
+
+// The old controls are retained as a private engine adapter, not a displayed frontend.
+internal sealed partial class MainWindow {
+    private WebView2 web;
+    private bool webReady, manualPaused; private string webStartupError="";
+    private List<GameRule> sentCatalogue;
+    private readonly JavaScriptSerializer wire = new JavaScriptSerializer { MaxJsonLength=32*1024*1024, RecursionLimit=50 };
+    private readonly SemaphoreSlim artworkSlots=new SemaphoreSlim(3,3);
+    private readonly HashSet<string> artworkInFlight=new HashSet<string>();
+    private const string WebOrigin="https://gal.local/";
+    private async void OpenWebHost() {
+        foreach(Control c in Controls)c.Visible=false;
+        web=new WebView2 { Dock=DockStyle.Fill }; Controls.Add(web); web.BringToFront();
+        try {
+            string ui=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"ui");
+            if(!File.Exists(Path.Combine(ui,"index.html")))throw new IOException("Web interface missing. Keep the release folder together.");
+            Directory.CreateDirectory(Path.Combine(LocalStore.Root,"artwork"));
+            var env=await CoreWebView2Environment.CreateAsync(null,Path.Combine(LocalStore.Root,"webview2-v5"));
+            await web.EnsureCoreWebView2Async(env); if(closing)return;
+            var core=web.CoreWebView2;core.Settings.AreDevToolsEnabled=false;core.Settings.AreDefaultContextMenusEnabled=false;core.Settings.AreHostObjectsAllowed=false;core.Settings.IsWebMessageEnabled=true;
+            core.SetVirtualHostNameToFolderMapping("gal.local",ui,CoreWebView2HostResourceAccessKind.DenyCors);
+            core.SetVirtualHostNameToFolderMapping("gal-art.local",Path.Combine(LocalStore.Root,"artwork"),CoreWebView2HostResourceAccessKind.DenyCors);
+            core.NavigationStarting+=delegate(object o,CoreWebView2NavigationStartingEventArgs e){if(e.Uri!=WebOrigin+"index.html")e.Cancel=true;};
+            core.NewWindowRequested+=delegate(object o,CoreWebView2NewWindowRequestedEventArgs e){e.Handled=true;};
+            core.PermissionRequested+=delegate(object o,CoreWebView2PermissionRequestedEventArgs e){e.State=CoreWebView2PermissionState.Deny;};
+            core.WebMessageReceived+=OnWebMessage;
+            core.ProcessFailed+=delegate{webReady=false;StopAll();LocalStore.Log("webview-failed","Stopped local session after renderer failure");};
+            core.Navigate(WebOrigin+"index.html");
+        } catch(Exception ex){webStartupError=ex.Message;LocalStore.Log("webview-start-error",ex.Message);if(LocalStore.TestMode)return;MessageBox.Show(this,"The modern interface could not start. Install or repair the Microsoft Edge WebView2 Runtime and retry.\n\n"+ex.Message,"Activity",MessageBoxButtons.OK,MessageBoxIcon.Error);Close();}
+    }
+    internal static int RunWebSmoke(string report){int exit=1;string result="WebView2 startup did not complete.";using(var window=new MainWindow()){
+        window.Shown+=async delegate {try {for(int i=0;i<100&&!window.webReady&&window.webStartupError.Length==0;i++)await Task.Delay(250);if(!window.webReady)throw new IOException(window.webStartupError.Length>0?window.webStartupError:"WebView2 ready handshake timed out.");
+            string js=await window.web.CoreWebView2.ExecuteScriptAsync("Boolean(document.querySelector('.shell') && document.querySelector('h1') && document.querySelector('h1').textContent==='Overview' && document.body.innerText.includes('No active session'))");
+            if(js!="true")throw new IOException("Expected idle overview was not rendered.");result="PASS: Actual WebView2 ready handshake and native idle overview. No worker launched.";exit=0;
+        }catch(Exception ex){result="FAIL: "+ex.Message;}finally{window.Close();}};Application.Run(window);}File.WriteAllText(report,result+Environment.NewLine);return exit;}
+    private void PostWeb(object msg){if(!webReady||closing||web==null||web.CoreWebView2==null)return;try{web.CoreWebView2.PostWebMessageAsJson(wire.Serialize(msg));}catch(Exception ex){LocalStore.Log("web-message-error",ex.Message);}}
+    private string WebId(GameRule r){return r==null?null:RuleKey(r);}
+    private GameRule WebRule(string id){return all.FirstOrDefault(g=>WebId(g)==id)??queue.Items.Cast<GameRule>().FirstOrDefault(g=>WebId(g)==id);}
+    private object WebGame(GameRule g){return new {id=WebId(g),appId=g.Id,name=g.Name,path=g.Path,aliases=g.Aliases,genre=Info(g).Genre,publisher=Info(g).Publisher,year=Info(g).Year,critic=Info(g).CriticScore,seller=Seller(g).Rank,installed=g.SteamId!=null&&installedSteam.Contains(g.SteamId),free=Info(g).Free,single=Info(g).Single,multi=Info(g).Multi,rank=Chart(g).Rank,trend=Chart(g).Previous>0?Chart(g).Previous-Chart(g).Rank:0,steamId=g.SteamId,status=Compatibility(g)};}
+    private IEnumerable<GameRule> WebRules(){return all.Concat(queue.Items.Cast<GameRule>()).Concat(session==null?new GameRule[0]:new[]{session.Rule}).Concat(suspendedRule==null?new GameRule[0]:new[]{suspendedRule}).GroupBy(WebId).Select(g=>g.First());}
+    private void SendCatalogue(){if(!webReady)return;sentCatalogue=all;PostWeb(new {type="catalogue",games=WebRules().Select(WebGame).ToArray(),metadataStatus=discoveryStatus,chartUtc=Metadata.ChartUtc});}
+    private void SendWebState(){if(!webReady||closing||!Visible||WindowState==FormWindowState.Minimized)return;if(sentCatalogue!=all)SendCatalogue();
+        var active=session!=null&&session.Running;var rule=active?session.Rule:suspendedRule;
+        double? mem=null,cpu=null;int elapsed=0;int? remaining=null;int duration=rotation==null?0:(int)rotation.Duration.TotalSeconds;
+        if(active){elapsed=(int)Math.Max(0,(DateTime.UtcNow-session.Started.ToUniversalTime()).TotalSeconds);try{session.Process.Refresh();mem=session.Process.PrivateMemorySize64/1048576.0;cpu=session.Process.TotalProcessorTime.TotalSeconds;}catch{}}
+        if(rotation!=null){remaining=(int)Math.Max(0,Math.Ceiling((suspendedRule==null?rotation.DueUtc-DateTime.UtcNow:suspendedRemaining).TotalSeconds));elapsed=Math.Max(0,duration-remaining.Value);}
+        DateTime today=DateTime.Now.Date;var days=Enumerable.Range(0,7).Select(i=>today.AddDays(i-6)).ToArray();var recent=state.History.Where(h=>h.EndedUtc.HasValue&&h.EndedUtc.Value>=h.StartedUtc&&h.EndedUtc.Value.ToLocalTime()>=days[0]).ToArray();
+        var hours=days.Select(day=>recent.Sum(h=>Math.Max(0,((h.EndedUtc.Value.ToLocalTime()<day.AddDays(1)?h.EndedUtc.Value.ToLocalTime():day.AddDays(1))-(h.StartedUtc.ToLocalTime()>day?h.StartedUtc.ToLocalTime():day)).TotalHours))).ToArray();
+        var savedQueue=queue.Items.Cast<GameRule>().ToArray();var future=savedQueue.AsEnumerable();if(rotation!=null){int currentIndex=Array.FindIndex(savedQueue,g=>WebId(g)==WebId(rotation.Current));if(currentIndex>=0)future=savedQueue.Skip(currentIndex+1).Concat(loopQueue.Checked?savedQueue.Take(currentIndex):Enumerable.Empty<GameRule>());}
+        var lookup=all.GroupBy(g=>g.Id).ToDictionary(g=>g.Key,g=>WebId(g.First()));
+        var records=state.History.Take(5000).Select(h=>new {id=h.Id!=null&&lookup.ContainsKey(h.Id)?lookup[h.Id]:"history:"+h.Id,name=h.Name,start=h.StartedUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm"),hours=h.EndedUtc.HasValue?(double?)Math.Max(0,(h.EndedUtc.Value-h.StartedUtc).TotalHours):null,result=h.Result}).ToArray();
+        PostWeb(new {type="state",state=new {running=active||suspendedRule!=null,paused=suspendedRule!=null,manualPaused,current=WebId(rule),elapsed,duration,remaining,rotation=rotation!=null,memory=mem,cpu,queue=queue.Items.Cast<GameRule>().Select(g=>new {id=WebId(g),minutes=g.Minutes>0?g.Minutes:(int)minutes.Value}).ToArray(),upcoming=future.Select(g=>new {id=WebId(g),minutes=g.Minutes>0?g.Minutes:(int)minutes.Value}).ToArray(),favorites=WebRules().Where(g=>state.Favorites.Contains(g.Id)).Select(WebId).ToArray(),repeat=loopQueue.Checked,defaultMinutes=(int)minutes.Value,discord=monitorKnown?(bool?)discordPresent:null,realGame,monitorKnown,monitorDetail,lastMonitor,realGamePath,realGamePid,metadataStatus=discoveryStatus,chartUtc=Metadata.ChartUtc,metadataBusy=discoveryBusy,indexing=indexAll,profiles=state.Profiles.Keys.OrderBy(x=>x).ToArray(),canUndo=undoQueue.Count>0,activeQueueId=rotation==null?null:WebId(rotation.Current),catalogueStatus=catalogStatus.Text,settings=new {tray=state.Tray,discord=state.PauseWithoutDiscord,real=state.PauseForGames,recovery=state.Recover},records,stats=new {hours=hours.Sum(),titles=recent.Select(h=>h.Id).Distinct().Count(),sessions=recent.Length,days=hours,labels=days.Select(d=>d.ToString("ddd")).ToArray()}}});
+    }
+    private static string TextArg(Dictionary<string,object> m,string key){object v;return m.TryGetValue(key,out v)&&v is string?(string)v:"";}
+    private static int IntArg(Dictionary<string,object> m,string key){object v;if(!m.TryGetValue(key,out v)||!(v is int))throw new ArgumentException("Invalid integer: "+key);return (int)v;}
+    private static bool BoolArg(Dictionary<string,object> m,string key){object v;if(!m.TryGetValue(key,out v)||!(v is bool))throw new ArgumentException("Invalid boolean: "+key);return (bool)v;}
+    private int QueueIndex(Dictionary<string,object> m,string key){int i=IntArg(m,key);if(i<0||i>=queue.Items.Count)throw new ArgumentException("Invalid queue position.");return i;}
+    private void SendCatalogueIfQueueChanged(){var ids=new HashSet<string>(all.Select(WebId));if(queue.Items.Cast<GameRule>().Any(g=>!ids.Contains(WebId(g))))SendCatalogue();}
+        private void PauseManual(){if(suspendedRule!=null){if(!manualPaused)throw new InvalidOperationException("Paused by environment monitor; it resumes when conditions clear.");manualPaused=false;resumeAfter=null;return;}if(session==null||!session.Running)throw new InvalidOperationException("No active session.");var r=session.Rule;var remain=rotation==null?TimeSpan.Zero:rotation.DueUtc-DateTime.UtcNow;endReason="Paused by user";if(StopSession()){suspendedRule=r;suspendedRemaining=remain>TimeSpan.Zero?remain:TimeSpan.Zero;manualPaused=true;}}
+    private async void SendArtwork(string id){if(!artworkInFlight.Add(id))return;try{var rule=WebRule(id);if(rule==null||!LocalStore.HasArtwork(rule)){PostWeb(new {type="art",id,url=""});return;}await artworkSlots.WaitAsync();string path=null;try{path=await Task.Run(()=>LocalStore.ArtworkPath(rule));}finally{artworkSlots.Release();}PostWeb(new {type="art",id,url=path==null?"":"https://gal-art.local/"+Uri.EscapeDataString(Path.GetFileName(path))});}catch(Exception ex){LocalStore.Log("artwork-error",ex.Message);PostWeb(new {type="art",id,url=""});}finally{artworkInFlight.Remove(id);}}
+    private void OnWebMessage(object sender,CoreWebView2WebMessageReceivedEventArgs e){if(e.Source!=WebOrigin+"index.html"||closing)return;try{string raw=e.WebMessageAsJson;if(raw.Length>262144)throw new ArgumentException("Message too large.");var m=wire.Deserialize<Dictionary<string,object>>(raw);var op=TextArg(m,"op");var id=TextArg(m,"id");GameRule rule=null;if(new[]{"start","favorite","add","compat"}.Contains(op)){rule=WebRule(id);if(rule==null)throw new ArgumentException("Unknown catalogue rule.");}TimeSpan oldDuration=rotation==null?TimeSpan.Zero:rotation.Duration; bool queueChanged=false; switch(op){
+        case "ready":webReady=true;SendCatalogue();ScanInstalled();break;
+        case "art":SendArtwork(id);return;
+        case "refresh":RefreshCatalogue();break;
+        case "metadata":RefreshDiscovery(false);break;
+        case "indexMetadata":if(!discoveryBusy){indexAll=true;RefreshDiscovery(false);}break;
+        case "stopMetadata":stopIndex=true;break;
+        case "charts":RefreshDiscovery(true);break;
+        case "installed":ScanInstalled();break;
+        case "scan":if(!monitoring)ScanEnvironment();break;
+        case "start":if(session!=null||rotation!=null||suspendedRule!=null)throw new InvalidOperationException("Stop the current activity first.");recoveryAttempts=0;session=Launch(rule);break;
+        case "stop":manualPaused=false;StopAll();break;
+        case "pause":PauseManual();break;
+        case "minimize":WorkerWindow(6);break;
+        case "restore":WorkerWindow(9);break;
+        case "next":if(rotation==null||suspendedRule!=null)throw new InvalidOperationException("No running rotation.");SwitchGame();break;
+        case "favorite":if(!state.Favorites.Remove(rule.Id))state.Favorites.Add(rule.Id);break;
+        case "compat":var response=MessageBox.Show(this,"Did you independently observe this exact title in Discord?\nYes = Confirmed, No = Failed, Cancel = no change.","Compatibility",MessageBoxButtons.YesNoCancel);if(response!=DialogResult.Cancel){state.Compatibility[RuleKey(rule)]=response==DialogResult.Yes?"Confirmed":"Failed";SendCatalogue();}break;
+        case "add":AppendIds(new[]{id},0);queueChanged=true;break;
+        case "addMany":int bulkDuration=IntArg(m,"minutes");if(bulkDuration<1||bulkDuration>1440)throw new ArgumentException("Duration must be 1–1440 minutes.");AppendIds(IdArgs(m),bulkDuration);queueChanged=true;break;
+        case "remove":int rm=QueueIndex(m,"index");if(rm==ActiveQueueIndex()){if(MessageBox.Show(this,"Removing the active title stops the current rotation. Continue?","Remove active title",MessageBoxButtons.YesNo)!=DialogResult.Yes)break;StopAll();if(session!=null||cleanupBlocked)throw new InvalidOperationException("Current worker could not be stopped.");}RememberQueue();queue.Items.RemoveAt(rm);queueChanged=true;break;
+        case "clear":RememberQueue();if(rotation==null)queue.Items.Clear();else ReplaceQueue(new[]{rotation.Current});queueChanged=true;break;
+        case "reorder":int from=QueueIndex(m,"from"),to=QueueIndex(m,"to");int activeIndex=ActiveQueueIndex();if(activeIndex>=0&&(from<=activeIndex||to<=activeIndex))throw new InvalidOperationException("Reorder upcoming games only while rotating.");RememberQueue();var item=queue.Items[from];queue.Items.RemoveAt(from);queue.Items.Insert(to,item);queueChanged=true;break;
+        case "duration":int n=IntArg(m,"minutes");if(n<1||n>1440)throw new ArgumentException("Duration must be 1–1440 minutes.");RememberQueue();((GameRule)queue.Items[QueueIndex(m,"index")]).Minutes=n;queueChanged=true;break;
+        case "bulkDuration":int bd=IntArg(m,"minutes");if(bd<1||bd>1440)throw new ArgumentException("Duration must be 1–1440 minutes.");var selected=new HashSet<string>(IdArgs(m));RememberQueue();foreach(GameRule g in queue.Items)if(selected.Contains(WebId(g)))g.Minutes=bd;queueChanged=true;break;
+        case "default":int d=IntArg(m,"minutes");if(d<1||d>1440)throw new ArgumentException("Duration must be 1–1440 minutes.");minutes.Value=d;queueChanged=true;break;
+        case "repeat":loopQueue.Checked=BoolArg(m,"value");queueChanged=true;break;
+        case "shuffle":var items=queue.Items.Cast<GameRule>().ToArray();int begin=ActiveQueueIndex()+1;var rng=new Random();RememberQueue();for(int i=items.Length-1;i>begin;i--){int j=rng.Next(begin,i+1);var tmp=items[i];items[i]=items[j];items[j]=tmp;}ReplaceQueue(items);queueChanged=true;break;
+        case "undo":if(undoQueue.Count==0)throw new InvalidOperationException("Nothing to undo.");ReplaceQueue(undoQueue.Peek());undoQueue.Pop();queueChanged=true;break;
+        case "saveProfile":string pname=TextArg(m,"name").Trim();if(pname.Length<1||pname.Length>60||state.Profiles.Count>=50&&!state.Profiles.ContainsKey(pname))throw new ArgumentException("Profile name must be 1–60 characters; maximum 50 profiles.");state.Profiles[pname]=queue.Items.Cast<GameRule>().Select(g=>g.Copy()).ToList();break;
+        case "loadProfile":List<GameRule> profile;if(!state.Profiles.TryGetValue(TextArg(m,"name"),out profile))throw new ArgumentException("Unknown profile");if(rotation!=null)throw new InvalidOperationException("Stop rotation before replacing it with a profile.");RememberQueue();ReplaceQueue(profile);queueChanged=true;break;
+        case "deleteProfile":state.Profiles.Remove(TextArg(m,"name"));break;
+        case "rotate":if(session!=null||rotation!=null||suspendedRule!=null||queue.Items.Count<2)throw new InvalidOperationException("Stop current activity and add at least two games.");StartRotation();if(rotation==null)throw new InvalidOperationException(rotationNote);break;
+        case "setting":bool v=BoolArg(m,"value");switch(TextArg(m,"key")){case "tray":trayOnMinimize.Checked=v;break;case "real":state.PauseForGames=v;break;case "discord":state.PauseWithoutDiscord=v;break;case "recovery":state.Recover=v;break;default:throw new ArgumentException("Unsupported setting.");}break;
+        default:throw new ArgumentException("Unknown command.");}
+        if(queueChanged){ApplyQueueEdit(oldDuration);SendCatalogueIfQueueChanged();}SaveState();UpdateSession();UpdateRotationUI();SendWebState();
+    }catch(Exception ex){LocalStore.Log("bridge-error",ex.Message);PostWeb(new {type="error",message=ex.Message});SendWebState();}}
+}

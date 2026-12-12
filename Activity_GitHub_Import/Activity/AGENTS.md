@@ -1,0 +1,7 @@
+# Local build/acceptance instructions
+Read README.md and WINDOWS_ACCEPTANCE.md. Preserve the approved React UI and the unchanged native worker. Run BUILD_AND_RUN.cmd or Build.ps1 on Windows with network access; resolve real compile or packaging failures before asserting release success. The WebView2 smoke test must run against the real bundle; do not bypass it or replace real host data with sample data. Preserve user data and use isolated settings for tests. Review the allowlisted message bridge, verify no path from frontend input can start arbitrary files, and do not expose credentials. Validate UI, persistence, local session lifecycle, monitoring, cleanup and actual resource usage. Document actual results, limitations and any modifications. Do not alter Discord, automate rewards or claim verified gameplay from process state. Do not replace the frontend with WinForms. Ask the user only for permissions or visual observations necessary for native acceptance.
+
+For v5.2, focus on real-game detection and live queue behavior using WINDOWS_ACCEPTANCE.md. Keep diagnostics explicit and do not silently fall back to an assumed match. Validate Steam API responses and distinguish cached/unknown data. Do not redesign the interface.
+
+
+Activity is the new visible product name. Read REPOSITORY_SETUP.md. Preserve the approved React design and existing local data identifiers until migration tests pass. Keep CI failures visible. No AI, hotkeys or command palette. Use feature branches and tested PRs; do not publish or install an update without an approved release.
