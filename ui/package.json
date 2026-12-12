@@ -1,1 +1,15 @@
-{"name":"activity-ui","version":"6.0.0-preview.1","private":true,"scripts":{"build":"esbuild entry.tsx --bundle --minify --platform=browser --target=chrome120 --outfile=bundle.js --legal-comments=inline"},"dependencies":{"react":"19.2.0","react-dom":"19.2.0"},"devDependencies":{"esbuild":"0.25.12"}}
+{
+  "name": "activity-ui",
+  "version": "6.1.0-beta.1",
+  "private": true,
+  "scripts": {
+    "build": "esbuild entry.tsx --bundle --minify --platform=browser --target=chrome120 --outfile=bundle.js --legal-comments=inline"
+  },
+  "dependencies": {
+    "react": "19.2.0",
+    "react-dom": "19.2.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.12"
+  }
+}

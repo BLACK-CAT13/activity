@@ -75,13 +75,22 @@ internal sealed partial class MainWindow {
             await browser.ExecuteScriptAsync("Array.from(document.querySelectorAll('button')).find(b=>b.textContent.trim()==='Customize dashboard').click()");
             await Task.Delay(150);
             foreach(int width in new[]{900,1360}){
-                window.Size=new Size(width,740);
+                window.Size=new System.Drawing.Size(width,740);
                 await Task.Delay(250);
                 foreach(string direction in new[]{"ArrowLeft","ArrowLeft","ArrowLeft","ArrowRight","ArrowRight","ArrowRight","ArrowRight","ArrowRight","ArrowRight","ArrowRight","ArrowRight","ArrowRight"}){
                     await browser.ExecuteScriptAsync("document.querySelector('[aria-label=\"Resize System resources\"]').dispatchEvent(new KeyboardEvent('keydown',{key:'"+direction+"',bubbles:true,cancelable:true}))");
                     await Task.Delay(35);
                     if(await browser.ExecuteScriptAsync("Array.from(document.querySelectorAll('.monitor-card')).every(e=>e.scrollWidth<=e.clientWidth+3)")!="true")throw new IOException("Monitor card overflows horizontally after widget resize at window width "+width);
                 }
+            }
+            // Verify both height and width changes, with all display modes in the actual dashboard.
+            foreach(string style in new[]{"compact","rings","details","history"}){
+                await browser.ExecuteScriptAsync("(()=>{let s=document.querySelector('[data-widget=resources] [aria-label=\"Monitor style\"]');s.value='"+style+"';s.dispatchEvent(new Event('change',{bubbles:true}));})()");
+                foreach(string key in new[]{"ArrowLeft","ArrowLeft","ArrowLeft","ArrowUp","ArrowUp","ArrowUp","ArrowUp","ArrowUp","ArrowRight","ArrowRight","ArrowRight","ArrowDown","ArrowDown","ArrowDown","ArrowDown","ArrowDown"}){
+                    await browser.ExecuteScriptAsync("document.querySelector('[aria-label=\"Resize System resources\"]').dispatchEvent(new KeyboardEvent('keydown',{key:'"+key+"',bubbles:true,cancelable:true}))");
+                }
+                await Task.Delay(180);
+                if(await browser.ExecuteScriptAsync("Boolean(document.querySelector('[data-widget=resources] .style-"+style+"')&&Array.from(document.querySelectorAll('[data-widget=resources] .monitor-card')).every(e=>e.scrollWidth<=e.clientWidth+3))")!="true")throw new IOException("Dashboard monitor layout/style regression: "+style);
             }
             await browser.ExecuteScriptAsync("Array.from(document.querySelectorAll('button')).find(b=>b.getAttribute('aria-label')==='Appearance').click()");
             await Task.Delay(200);

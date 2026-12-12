@@ -201,7 +201,7 @@ try {
         if ($commit -cnotmatch '^[a-f0-9]{40}$') { throw 'Invalid bootstrap commit.' }
         $dirty = GitText -Arguments @('-C',$PSScriptRoot,'status','--porcelain','--untracked-files=no')
         if ($dirty) { throw 'Tracked source has local changes. Use a clean checkout.' }
-        $version = '6.0.0-preview'
+        $version = '6.1.0-preview'
         $sequence = 0
         if ($Candidate) { $sequence = $s.active.sequence }
         Write-Host "Reviewed local preview from $commit. This is not a stable release."

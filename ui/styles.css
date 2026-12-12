@@ -141,3 +141,10 @@
 @container widget (max-height:350px){.monitor-rings .monitor-ring{width:min(72%,76px)}.monitor-rings .monitor-ring b{font-size:clamp(11px,12cqw,18px)}.monitor-details .monitor-ring{width:min(64%,62px)}.monitor-details .monitor-trend{height:24px}.monitor-card{padding:7px}}
 @container widget (max-height:245px){.monitor-grid .monitor-card{padding:5px;gap:4px}.monitor-grid .monitor-ring{width:min(40%,45px)}.monitor-grid .monitor-ring b{font-size:10px}.monitor-rings{flex-direction:row}.monitor-rings .monitor-label{text-align:left}.monitor-grid.style-details .monitor-card{justify-content:flex-start}.monitor-grid .monitor-trend{height:22px}.monitor-heading{margin-bottom:5px}.monitor-options{margin-bottom:5px}}
 @container widget (max-width:230px){.widget-tools .icon-btn{width:24px;height:25px}.widget-tools{padding:1px 3px}.widget-frame .session-actions .btn{font-size:.76em}}
+
+.appearance-pop{bottom:52px;max-height:calc(100% - 66px);left:clamp(12px,2vw,28px)}
+.appearance-pop:after{display:none}
+.statusbar{height:auto;min-height:30px;padding:5px 16px}
+.monitor-foot .text-button{font-size:1em;padding:0;text-align:left}
+@media(max-height:650px){.sidebar{padding-top:12px;padding-bottom:8px}.sidebar nav{gap:2px}.nav-item{height:37px}.sidebar-bottom{gap:4px}.sidebar-status{padding-block:4px}.appearance-trigger{height:36px}.appearance-pop{bottom:44px;max-height:calc(100% - 56px)}}
+@media(max-width:950px){.appearance-main{gap:12px}.appearance-pop{padding:16px}.theme-segments button{font-size:.73em}}
