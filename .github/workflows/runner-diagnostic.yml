@@ -14,4 +14,4 @@ jobs:
     steps:
       - name: Verify runner starts
         shell: pwsh
-        run: Write-Output 'Windows runner started successfully'
+        run: Write-Output 'Windows runner started successfully (retry)'
