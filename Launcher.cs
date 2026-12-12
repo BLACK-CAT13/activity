@@ -197,7 +197,7 @@ internal sealed partial class MainWindow : Form
     [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool ShowWindowAsync(IntPtr hwnd, int cmd);
     public MainWindow()
     {
-        Text = "Activity"; Size = new Size(1360, 870); MinimumSize = new Size(1050, 740);
+        Text = "Activity"; Size = new Size(1360, 870); MinimumSize = new Size(840, 580);
         StartPosition = FormStartPosition.CenterScreen; Font = new Font("Segoe UI", 10); AutoScaleMode = AutoScaleMode.Dpi;
         BackColor = CanvasColor; ForeColor = TextColor;
         var shell = Layout(1, 3); shell.Padding = new Padding(16, 10, 16, 8); shell.BackColor = CanvasColor;
@@ -268,7 +268,7 @@ internal sealed partial class MainWindow : Form
         var tip = new ToolTip(); tip.SetToolTip(search, "Search game title, alias, application ID or executable path"); tip.SetToolTip(refresh, "Download the live game catalogue"); tip.SetToolTip(progressTrack, "Elapsed fraction of the current rotation interval");
         Icon = System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath) ?? SystemIcons.Application; tray.Icon = Icon; tray.Text = "Activity"; tray.Visible = false;
         var menu = new ContextMenuStrip(); menu.Items.Add("Open launcher", null, delegate { RestoreLauncher(); }); menu.Items.Add("Next game", null, delegate { if (rotation != null && suspendedRule == null) SwitchGame(); }); menu.Items.Add("Stop activity / rotation", null, delegate { StopAll(); }); menu.Items.Add("Exit", null, delegate { Close(); }); tray.ContextMenuStrip = menu; tray.DoubleClick += delegate { RestoreLauncher(); };
-        Resize += delegate { if (WindowState == FormWindowState.Minimized && trayOnMinimize.Checked) { tray.Visible = true; Hide(); } };
+        Resize += delegate { SendWindowState(); if (WindowState == FormWindowState.Minimized && trayOnMinimize.Checked) { tray.Visible = true; Hide(); } };
         FormClosing += OnClosing;
         search.TextChanged += delegate { Filter(); }; list.SelectedIndexChanged += delegate { SelectionChanged(); };
         timer.Interval = 1000; timer.Tick += delegate { Tick(); RefreshChartsIfDue(); if(web==null)RefreshOverview(); else SendWebState(); }; if(!LocalStore.TestMode)timer.Start();

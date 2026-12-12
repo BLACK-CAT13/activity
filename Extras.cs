@@ -22,7 +22,7 @@ public sealed class Preferences {
     public List<ActivityRecord> History = new List<ActivityRecord>();
     public Dictionary<string,List<GameRule>> Profiles = new Dictionary<string,List<GameRule>>();
     public Dictionary<string,DurationProfile> DurationProfiles = new Dictionary<string,DurationProfile>();
-    public int RandomMin=60, RandomMax=180; public int ResourceSeconds=1; public bool ExtendedSensors; public bool RandomDurations, RerollDurations;
+    public int RandomMin=60, RandomMax=180; public int ResourceSeconds=1; public bool ExtendedSensors=true; public bool RandomDurations, RerollDurations;
     public int DefaultMinutes = 120; public bool Repeat = true, Tray = true, Recover = true, PauseForGames = true, PauseWithoutDiscord = true;
     public string Theme = "Light", Accent = "Indigo"; public int Hue = -1, Tint = 40, TextScale = 100;
 }

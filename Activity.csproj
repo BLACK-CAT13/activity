@@ -19,7 +19,7 @@
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="Launcher.cs;Extras.cs;Modern.cs;WebHost.cs;Upgrade.cs;Resources.cs;JsonCompat.cs;SqliteState.cs;HardwareSensors.cs;UpdateReadiness.cs" />
+    <Compile Include="Launcher.cs;Extras.cs;Modern.cs;WebHost.cs;Upgrade.cs;Resources.cs;JsonCompat.cs;SqliteState.cs;HardwareSensors.cs;UpdateReadiness.cs;WindowChrome.cs" />
     <EmbeddedResource Include="$(WorkerPath)" LogicalName="GAL.Worker" />
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4370.26" />
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.0" />

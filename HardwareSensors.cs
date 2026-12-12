@@ -30,6 +30,10 @@ internal sealed class HardwareSensors:IDisposable {
             var cores=new List<CoreReading>();
             foreach(var h in computer.Hardware.Where(h=>h.HardwareType==HardwareType.Cpu)){
                 var values=Visit(h).ToArray();
+                sample.cpuName=String.IsNullOrEmpty(sample.cpuName)?h.Name:sample.cpuName+" / "+h.Name;
+                var clocks=values.Where(x=>x.SensorType==SensorType.Clock&&Valid(x)&&x.Name.IndexOf("Core #",StringComparison.OrdinalIgnoreCase)>=0).Select(x=>(double)x.Value.Value).ToArray();
+                if(clocks.Length>0)sample.cpuClock=sample.cpuClock.HasValue?Math.Max(sample.cpuClock.Value,clocks.Average()):clocks.Average();
+                var watts=Get(values,SensorType.Power,"CPU Package","Package");if(watts.HasValue)sample.cpuPower=(sample.cpuPower??0)+watts.Value;
                 var temp=Get(values,SensorType.Temperature,"CPU Package","Core (Tctl/Tdie)","Core (Tdie)","CPU Die (average)");
                 if(temp.HasValue)sample.cpuTemp=sample.cpuTemp.HasValue?Math.Max(sample.cpuTemp.Value,temp.Value):temp;
                 foreach(var s in values.Where(x=>x.SensorType==SensorType.Load&&Valid(x)&&x.Name.IndexOf("Core #",StringComparison.OrdinalIgnoreCase)>=0))

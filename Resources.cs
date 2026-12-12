@@ -10,7 +10,7 @@ using System.Windows.Forms;
 internal sealed class ResourceSample {
     public double? cpu,ram,ramUsed,ramTotal,gpu,vram,vramUsed,vramTotal,gpuTemp,gpuPower,gpuFan,gpuClock,appMemory,appCpu;
     public string gpuName, gpuStatus, timestamp, sensorStatus;
-    public double? cpuTemp,gpuFanRpm; public CoreReading[] cores;
+    public double? cpuTemp,gpuFanRpm,cpuClock,cpuPower; public string cpuName; public int logicalProcessors=Environment.ProcessorCount; public CoreReading[] cores;
     public double? hostMemory,workerMemory,webMemory,hostCpu,workerCpu,webCpu;
 }
 internal sealed class ResourceReader {
