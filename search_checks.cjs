@@ -10,4 +10,6 @@ assert(fuzzyScore(gta,'GTA 5')>0);
 assert(fuzzyScore(cyber,'action 2020')>0);
 assert.equal(fuzzyScore(cyber,'unrelated garden simulator'),0);
 assert(fuzzyScore(cyber,'cyberpunk 2077')>fuzzyScore(cyber,'cyberpnk'));
-console.log('PASS: seven deterministic fuzzy search assertions');
+assert(fuzzyScore({name:'原神'},'原神')>0);
+assert.equal(fuzzyScore(cyber,'原神'),0);
+console.log('PASS: nine deterministic fuzzy search assertions');

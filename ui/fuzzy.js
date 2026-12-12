@@ -1,5 +1,5 @@
 // Deterministic fuzzy search; no AI, remote requests or dependency.
-const normalize=v=>String(v||'').normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+const normalize=v=>String(v||'').normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
 const compact=v=>normalize(v).replace(/ /g,'');
 const cache=new WeakMap();
 function tokens(s){return normalize(s).split(' ').filter(Boolean)}
