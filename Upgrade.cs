@@ -58,7 +58,7 @@ internal sealed partial class MainWindow {
     private HashSet<string> installedSteam=new HashSet<string>();private bool installScanBusy;
     private async void ScanInstalled(){if(installScanBusy||LocalStore.TestMode)return;installScanBusy=true;try{installedSteam=await Task.Run(()=>{var found=new HashSet<string>();var roots=new HashSet<string>(StringComparer.OrdinalIgnoreCase);using(var key=Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Valve\Steam")){if(key!=null){var path=key.GetValue("SteamPath") as string;if(!String.IsNullOrEmpty(path))roots.Add(path);}}foreach(var root in roots.ToArray()){var vdf=Path.Combine(root,"steamapps","libraryfolders.vdf");if(File.Exists(vdf)&&new FileInfo(vdf).Length<4*1024*1024){foreach(System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(File.ReadAllText(vdf),"\"path\"\\s*\"([^\"]+)\""))roots.Add(m.Groups[1].Value.Replace(@"\\",@"\"));}}foreach(var root in roots){var dir=Path.Combine(root,"steamapps");if(!Directory.Exists(dir))continue;foreach(var file in Directory.GetFiles(dir,"appmanifest_*.acf")){var id=Path.GetFileNameWithoutExtension(file).Substring("appmanifest_".Length);if(LocalStore.ValidId(id))found.Add(id);}}return found;});SendCatalogue();}catch(Exception ex){LocalStore.Log("installed-scan-error",ex.Message);}finally{installScanBusy=false;}}
     private string monitorDetail="Waiting for scan",lastMonitor="",realGamePath="";private int realGamePid;
-    private readonly Stack<GameRule[]> undoQueue=new Stack<GameRule[]>();
+    private readonly Stack<QueueSnapshot> undoQueue=new Stack<QueueSnapshot>();
     private DiscoveryCache discovery;private bool discoveryBusy,indexAll,stopIndex;private DateTime nextCharts=DateTime.MinValue;private string discoveryStatus="Metadata not refreshed";
     private DiscoveryCache Metadata {get{if(discovery==null){try{discovery=File.Exists(MetadataPath)&&new FileInfo(MetadataPath).Length<32*1024*1024?wire.Deserialize<DiscoveryCache>(File.ReadAllText(MetadataPath)):new DiscoveryCache();}catch{discovery=new DiscoveryCache();}if(discovery==null)discovery=new DiscoveryCache();if(discovery.Games==null)discovery.Games=new Dictionary<string,SteamInfo>();if(discovery.Charts==null)discovery.Charts=new Dictionary<string,ChartInfo>();if(discovery.Sellers==null)discovery.Sellers=new Dictionary<string,ChartInfo>();}return discovery;}}
     private string MetadataPath {get{return Path.Combine(LocalStore.Root,"discovery-v52.json");}}
@@ -76,13 +76,62 @@ internal sealed partial class MainWindow {
     private void RefreshChartsIfDue(){if(!LocalStore.TestMode&&all.Count>1&&!discoveryBusy&&webReady&&DateTime.UtcNow>=nextCharts){DateTime last;if(DateTime.TryParse(Metadata.ChartUtc,null,DateTimeStyles.RoundtripKind,out last)&&DateTime.UtcNow-last.ToUniversalTime()<TimeSpan.FromHours(6)){nextCharts=last.ToUniversalTime().AddHours(6);return;}RefreshDiscovery(true);}}
     private static bool Stale(string value,DateTime now){DateTime t;return !DateTime.TryParse(value,null,DateTimeStyles.RoundtripKind,out t)||now-t.ToUniversalTime()>TimeSpan.FromDays(30);}
     private void RandomizeDurations(int begin,HashSet<string> ids,int low,int high){DurationAllocator.Assign(queue.Items.Cast<GameRule>().ToArray(),begin,ids==null?(Func<GameRule,bool>)null:(Func<GameRule,bool>)(g=>ids.Contains(WebId(g))),low,high,durationRng);}
-    private void RememberQueue(){if(undoQueue.Count>=20)undoQueue.Clear();undoQueue.Push(queue.Items.Cast<GameRule>().Select(g=>g.Copy()).ToArray());}
+    private void RememberQueue(){if(undoQueue.Count>=20)undoQueue.Clear();undoQueue.Push(new QueueSnapshot{Items=queue.Items.Cast<GameRule>().Select(g=>g.Copy()).ToArray(),Options=CurrentQueueOptions()});}
+    private DurationProfile CurrentQueueOptions(){return new DurationProfile{Min=state.RandomMin,Max=state.RandomMax,Enabled=state.RandomDurations,Reroll=state.RerollDurations,Repeat=loopQueue.Checked,DefaultMinutes=(int)minutes.Value};}
+    private void RestoreQueueOptions(DurationProfile p){if(p==null)return;if(p.Min>=1&&p.Max<=1440&&p.Min<=p.Max){state.RandomMin=p.Min;state.RandomMax=p.Max;state.RandomDurations=p.Enabled;state.RerollDurations=p.Reroll;}if(p.DefaultMinutes is int n&&n>=1&&n<=1440)minutes.Value=n;if(p.Repeat.HasValue)loopQueue.Checked=p.Repeat.Value;}
     private string ActiveQueueId(){return rotation==null?null:rotation.Current.Id;}
     private int ActiveQueueIndex(){return rotation==null?-1:Array.FindIndex(queue.Items.Cast<GameRule>().ToArray(),g=>g.Id==rotation.Current.Id);}
     private void ApplyQueueEdit(TimeSpan oldDuration){if(rotation==null)return;var now=DateTime.UtcNow;var remaining=suspendedRule!=null?suspendedRemaining:rotation.DueUtc-now;rotation.Edit(queue.Items.Cast<GameRule>(),TimeSpan.FromMinutes((double)minutes.Value),loopQueue.Checked);var next=remaining+rotation.Duration-oldDuration;if(next<TimeSpan.Zero)next=TimeSpan.Zero;if(suspendedRule!=null)suspendedRemaining=next;else rotation.Resume(now,next);}
     private void ReplaceQueue(IEnumerable<GameRule> replacement){var items=replacement.Select(g=>g==null?null:g.Copy()).ToArray();if(items.Length>1000||items.Any(g=>g==null||!LocalStore.ValidId(g.Id)||Catalogue.SafePath(g.Path)==null||g.Minutes<0||g.Minutes>1440)||items.Select(g=>g.Id).Distinct().Count()!=items.Length)throw new InvalidOperationException("Queue limit is 1000 unique titles.");if(rotation!=null&&!items.Any(g=>g.Id==ActiveQueueId()))throw new InvalidOperationException("The active game must remain in the queue.");queue.Items.Clear();foreach(var g in items)queue.Items.Add(g);}
     private void AppendIds(IEnumerable<string> ids,int duration){var seen=new HashSet<string>(queue.Items.Cast<GameRule>().Select(g=>g.Id));var lookup=all.Concat(queue.Items.Cast<GameRule>()).GroupBy(WebId).ToDictionary(g=>g.Key,g=>g.First());var additions=new List<GameRule>();foreach(string id in ids){GameRule g;if(lookup.TryGetValue(id,out g)&&seen.Add(g.Id)){var copy=g.Copy();copy.Minutes=duration;copy.DurationLocked=false;additions.Add(copy);}}if(queue.Items.Count+additions.Count>1000)throw new InvalidOperationException("Queue limit is 1000 titles. Select fewer games.");RememberQueue();foreach(var g in additions)queue.Items.Add(g);}
     private string[] IdArgs(Dictionary<string,object> m){object v;if(!m.TryGetValue("ids",out v)||v is string||!(v is System.Collections.IEnumerable))throw new ArgumentException("Missing ID list");var ids=((System.Collections.IEnumerable)v).Cast<object>().OfType<string>().ToArray();if(ids.Length>1000)throw new ArgumentException("Maximum 1000 titles per operation");return ids;}
+}
+internal sealed class QueueSnapshot {public GameRule[] Items;public DurationProfile Options;}
+internal static class ProfileManager {
+    internal static string Name(string value){
+        string n=(value??"").Trim();if(n.Length<1||n.Length>60||n.Any(char.IsControl))throw new ArgumentException("Profile name must be 1–60 characters without control characters.");return n;
+    }
+    internal static string Find(Preferences p,string name){
+        if(p.Profiles.ContainsKey(name))return name;
+        var matches=p.Profiles.Keys.Where(x=>String.Equals(x,name,StringComparison.OrdinalIgnoreCase)).ToArray();
+        if(matches.Length>1)throw new InvalidOperationException("Multiple older profiles have this name. Select an exact profile name.");
+        return matches.FirstOrDefault();
+    }
+    internal static void Save(Preferences p,string input,IEnumerable<GameRule> source,DurationProfile options,bool overwrite){
+        string name=Name(input),existing=Find(p,name);
+        if(existing!=null&&!overwrite)throw new InvalidOperationException("A profile with this name already exists. Confirm overwrite.");
+        if(existing==null&&p.Profiles.Count>=50)throw new InvalidOperationException("Maximum 50 profiles.");
+        var items=source.Select(g=>g.Copy()).ToList();
+        if(items.Count==0)throw new InvalidOperationException("Add games before saving a queue.");
+        if(items.Count>1000||items.Any(g=>!LocalStore.ValidId(g.Id)||Catalogue.SafePath(g.Path)==null||g.Minutes<0||g.Minutes>1440)||items.Select(g=>g.Id).Distinct().Count()!=items.Count)throw new InvalidOperationException("Invalid saved queue.");
+        name=existing??name;p.Profiles[name]=items;
+        p.DurationProfiles[name]=new DurationProfile{Min=options.Min,Max=options.Max,Enabled=options.Enabled,Reroll=options.Reroll,Repeat=options.Repeat,DefaultMinutes=options.DefaultMinutes};
+    }
+    internal static void Rename(Preferences p,string oldName,string input){
+        string old=Find(p,oldName)??throw new ArgumentException("Unknown profile"),name=Name(input),existing=Find(p,name);
+        if(existing!=null&&existing!=old)throw new InvalidOperationException("That profile name already exists.");
+        if(old==name)return;
+        var items=p.Profiles[old];p.Profiles.Remove(old);p.Profiles.Add(name,items);
+        if(p.DurationProfiles.TryGetValue(old,out var options)){p.DurationProfiles.Remove(old);p.DurationProfiles[name]=options;}
+    }
+    internal static void Delete(Preferences p,string name){
+        string key=Find(p,name)??throw new ArgumentException("Unknown profile");
+        p.Profiles.Remove(key);p.DurationProfiles.Remove(key);
+    }
+    internal static void Test(List<string> report){
+        var p=new Preferences();var a=new GameRule{Id="11",Name="A",Path="a.exe",Minutes=31,DurationLocked=true};var b=new GameRule{Id="22",Name="B",Path="b.exe",Minutes=47};
+        var opts=new DurationProfile{Min=15,Max=90,Enabled=true,Reroll=true,Repeat=false,DefaultMinutes=75};
+        Save(p,"  Evening  ",new[]{a,b},opts,false);a.Minutes=99;opts.Min=20;
+        if(p.Profiles["Evening"][0].Minutes!=31||p.DurationProfiles["Evening"].Min!=15)throw new Exception("Saved queue aliases live objects.");
+        bool duplicate=false;try{Save(p,"evening",new[]{a},opts,false);}catch(InvalidOperationException){duplicate=true;}if(!duplicate||p.Profiles["Evening"].Count!=2)throw new Exception("Duplicate profile overwrite.");
+        var round=LocalStore.Decode(LocalStore.Encode(p));var o=round.DurationProfiles["Evening"];
+        if(round.Profiles["Evening"][0].DurationLocked!=true||round.Profiles["Evening"][1].Id!="22"||o.Repeat!=false||o.DefaultMinutes!=75||!o.Reroll||!o.Enabled)throw new Exception("Profile persistence lost configuration.");
+        Rename(round,"Evening","Night");if(round.Profiles.ContainsKey("Evening")||!round.DurationProfiles.ContainsKey("Night"))throw new Exception("Rename lost options.");
+        Save(round,"night",new[]{b},opts,true);if(round.Profiles["Night"].Count!=1)throw new Exception("Confirmed overwrite failed.");
+        Delete(round,"Night");if(round.Profiles.Count!=0||round.DurationProfiles.Count!=0)throw new Exception("Profile delete left metadata.");
+        bool empty=false;try{Save(round,"Empty",new GameRule[0],opts,false);}catch(InvalidOperationException){empty=true;}if(!empty)throw new Exception("Empty profile accepted.");
+        report.Add("PASS saved queue snapshots, case-insensitive duplicates, confirmed overwrite, persistence, rename, delete and empty rejection");
+    }
 }
 internal static class DurationAllocator {
     internal static void Assign(GameRule[] items,int begin,Func<GameRule,bool> selected,int low,int high,Random rng){
