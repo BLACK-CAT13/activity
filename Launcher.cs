@@ -370,16 +370,17 @@ internal sealed partial class MainWindow : Form
         } else { queue.Items.Add(rule.Copy()); rotationNote = "Queued: " + rule.Name; SaveState(); }
         UpdateRotationUI();
     }
-    private void StartRotation()
+    private void StartRotation(bool propagateFailure=false)
     {
-        if (session != null || rotation != null || suspendedRule != null || queue.Items.Count < 2) return;
+        if (session != null || rotation != null || suspendedRule != null || cleanupBlocked || queue.Items.Count < 2) { if(propagateFailure)throw new InvalidOperationException("Stop current activity and add at least two games before starting rotation.");return; }
         try {
             queueFinished=false;
             if(state.RandomDurations) RandomizeDurations(0,null,state.RandomMin,state.RandomMax);
             rotation = new RotationPlan(queue.Items.Cast<GameRule>(), TimeSpan.FromMinutes((double)minutes.Value), loopQueue.Checked);
+            if(LocalStore.TestMode){rotation.MarkStarted(DateTime.UtcNow);return;} // isolated smoke test: exercise real plan construction without launching a worker
             recoveryAttempts=0; session = Launch(rotation.Current);
             rotation.MarkStarted(DateTime.UtcNow);
-        } catch (Exception ex) { rotation = null; rotationNote = "Rotation start failed: " + ex.Message; }
+        } catch (Exception ex) { rotation = null; rotationNote = "Rotation start failed: " + ex.Message; if(propagateFailure)throw; }
         UpdateSession(); UpdateRotationUI();
     }
     private void SwitchGame()

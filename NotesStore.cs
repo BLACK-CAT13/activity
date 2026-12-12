@@ -16,7 +16,9 @@ internal static class NotesStore {
         if(notes==null||notes.Count>200||notes.Any(n=>n==null||!Guid.TryParseExact(n.id,"N",out _)||n.title==null||n.body==null||n.title.Length>120||n.body.Length>10000||!new[]{"Note","Bug","Idea"}.Contains(n.kind))||notes.Select(n=>n.id).Distinct().Count()!=notes.Count)throw new IOException("Notes could not be validated. Existing file was not overwritten.");
         return notes.OrderByDescending(n=>n.updatedUtc,StringComparer.Ordinal).ToList();
     }
-    internal static string Save(string id,string title,string body,string kind,bool resolved){
+    internal static string Create(string title,string body,string kind,bool resolved)=>Save("",title,body,kind,resolved);
+    internal static string Update(string id,string title,string body,string kind,bool resolved){if(String.IsNullOrEmpty(id))throw new ArgumentException("Select an existing note to update.");return Save(id,title,body,kind,resolved);}
+    private static string Save(string id,string title,string body,string kind,bool resolved){
         title=(title??"").Trim();body=body??"";
         if(title.Length>120||body.Length>10000||title.Length==0&&String.IsNullOrWhiteSpace(body)||!new[]{"Note","Bug","Idea"}.Contains(kind))throw new ArgumentException("Enter a note title or text within the size limits.");
         var notes=Read();var old=notes.FirstOrDefault(n=>n.id==id);
@@ -29,9 +31,10 @@ internal static class NotesStore {
     internal static void Delete(string id){var notes=Read();if(notes.RemoveAll(n=>n.id==id)!=1)throw new ArgumentException("Note not found.");LocalStore.SaveAt(FilePath,Json().Serialize(notes));}
     internal static void Test(List<string> report){
         if(!LocalStore.TestMode)throw new InvalidOperationException("Notes test requires isolated settings.");
-        Save("","Fixture","Bug report","Bug",false);var notes=Read();if(notes.Count!=1||notes[0].body!="Bug report")throw new Exception("Notes create failed.");
-        string id=notes[0].id;Save(id,"Fixture edited","Fixed","Bug",true);if(Read().Single().id!=id||!Read().Single().resolved)throw new Exception("Notes edit failed.");
-        Delete(id);if(Read().Count!=0)throw new Exception("Notes delete failed.");
+        string id=Create("Fixture","Bug report","Bug",false),other=Create("Fixture","Second distinct note","Idea",false);var notes=Read();if(notes.Count!=2||id==other||notes.Single(n=>n.id==id).body!="Bug report")throw new Exception("Consecutive note creation overwrote a previous note.");
+        Update(id,"Fixture edited","Fixed","Bug",true);notes=Read();if(notes.Count!=2||!notes.Single(n=>n.id==id).resolved||notes.Single(n=>n.id==other).body!="Second distinct note")throw new Exception("Note edit changed an unrelated note.");
+        bool rejected=false;try{Update("","No ID","Invalid","Note",false);}catch(ArgumentException){rejected=true;}if(!rejected)throw new Exception("Update without ID accepted.");
+        Delete(id);if(Read().Single().id!=other)throw new Exception("Note delete affected another note.");Delete(other);if(Read().Count!=0)throw new Exception("Notes delete failed.");
         report.Add("PASS isolated notes create, persistence, update and delete");
     }
 }

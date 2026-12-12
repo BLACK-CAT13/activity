@@ -118,6 +118,12 @@ internal sealed partial class MainWindow {
             window.SendCatalogue();window.SendWebState();
             await browser.ExecuteScriptAsync("document.querySelector('[aria-label=\"Rotation\"]').click()");
             await Task.Delay(180);
+            await browser.ExecuteScriptAsync("Array.from(document.querySelectorAll('button')).find(b=>b.textContent.trim()==='Start rotation').click()");
+            await Task.Delay(250);
+            if(window.rotation==null||window.rotation.Current.Id!="101"||window.session!=null)throw new IOException("Start rotation UI-to-backend command regression.");
+            await browser.ExecuteScriptAsync("window.chrome.webview.postMessage({op:'stop'})");
+            await Task.Delay(180);
+            if(window.rotation!=null)throw new IOException("Rotation stop command regression.");
             await browser.ExecuteScriptAsync("document.querySelector('[aria-label=\"Move Saved queues up\"]').click()");
             await Task.Delay(100);
             if(await browser.ExecuteScriptAsync("Array.from(document.querySelectorAll('[data-rotation-panel]')).map(e=>e.dataset.rotationPanel).join(',')==='preferences,profiles,random,help'")!="true")throw new IOException("Rotation panel reorder regression.");
@@ -147,11 +153,28 @@ internal sealed partial class MainWindow {
             await Task.Delay(150);
             await browser.ExecuteScriptAsync("(()=>{let e=document.querySelector('[aria-label=\"Note title\"]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e,'UX note');e.dispatchEvent(new Event('input',{bubbles:true}));})()");
             await Task.Delay(100);
-            await browser.ExecuteScriptAsync("Array.from(document.querySelectorAll('button')).find(b=>b.textContent.trim()==='Save note').click()");
+            await browser.ExecuteScriptAsync("Array.from(document.querySelectorAll('button')).find(b=>b.textContent.trim()==='Add note').click()");
             await Task.Delay(250);
             if(!NotesStore.Read().Any(n=>n.title=="UX note"))throw new IOException("Notes UI save failed.");
             if(await browser.ExecuteScriptAsync("Boolean(Array.from(document.querySelectorAll('.note-item')).some(e=>e.innerText.includes('UX note')))")!="true")throw new IOException("Saved note missing from notebook.");
-            result="PASS: Actual WebView2 ready handshake, idle overview, dashboard customization/add/reset, resource page unavailable state, updater controls, temperature and fan fixtures, four monitor styles, widget resizing, theme presets, native frame fallback, sidebar collapse/expand, rotation panel order, profile save/overwrite confirmation/load/undo and notes save. No worker launched.";exit=0;
+            string firstNoteId=NotesStore.Read().Single(n=>n.title=="UX note").id;
+            if(await browser.ExecuteScriptAsync("document.querySelector('[aria-label=\"Note title\"]').value===''")!="true")throw new IOException("New note editor did not clear after creation.");
+            await browser.ExecuteScriptAsync("(()=>{let e=document.querySelector('[aria-label=\"Note title\"]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e,'Second UX note');e.dispatchEvent(new Event('input',{bubbles:true}));})()");
+            await Task.Delay(100);
+            await browser.ExecuteScriptAsync("Array.from(document.querySelectorAll('button')).find(b=>b.textContent.trim()==='Add note').click()");
+            await Task.Delay(250);
+            if(NotesStore.Read().Count!=2||!NotesStore.Read().Any(n=>n.id==firstNoteId&&n.title=="UX note"))throw new IOException("Consecutive note creation overwrote first note.");
+            await browser.ExecuteScriptAsync("Array.from(document.querySelectorAll('.note-item')).find(b=>b.querySelector('strong').textContent==='UX note').click()");
+            await Task.Delay(100);
+            await browser.ExecuteScriptAsync("(()=>{let e=document.querySelector('[aria-label=\"Note title\"]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e,'Updated UX note');e.dispatchEvent(new Event('input',{bubbles:true}));})()");
+            await Task.Delay(100);
+            await browser.ExecuteScriptAsync("Array.from(document.querySelectorAll('button')).find(b=>b.textContent.trim()==='Save changes').click()");
+            await Task.Delay(250);
+            if(NotesStore.Read().Count!=2||NotesStore.Read().Single(n=>n.id==firstNoteId).title!="Updated UX note"||!NotesStore.Read().Any(n=>n.title=="Second UX note"))throw new IOException("Note edit affected another note.");
+            await browser.ExecuteScriptAsync("Array.from(document.querySelectorAll('button')).find(b=>b.textContent.trim()==='Save as new').click()");
+            await Task.Delay(250);
+            if(NotesStore.Read().Count!=3||NotesStore.Read().Count(n=>n.title=="Updated UX note")!=2)throw new IOException("Save as new did not create a distinct note.");
+            result="PASS: Actual WebView2 workspace, rotation start/stop command and plan construction (no worker launched), profiles, consecutive distinct notes, editing and Save as new, plus existing dashboard/theme tests.";exit=0;
         }catch(Exception ex){result="FAIL: "+ex.Message;}finally{window.Close();}};Application.Run(window);}File.WriteAllText(report,result+Environment.NewLine);return exit;}
     private void SendNotes(string message=null,string savedId=null){try{PostWeb(new{type="notes",notes=NotesStore.Read(),message,savedId});}catch(Exception ex){PostWeb(new{type="notesError",message=ex.Message});}}
     private void PostWeb(object msg){if(!webReady||closing||web==null||web.CoreWebView2==null)return;try{web.CoreWebView2.PostWebMessageAsJson(wire.Serialize(msg));}catch(Exception ex){LocalStore.Log("web-message-error",ex.Message);}}
@@ -205,6 +228,7 @@ internal sealed partial class MainWindow {
         case "installed":ScanInstalled();break;
         case "scan":if(!monitoring)ScanEnvironment();break;
         case "start":if(session!=null||rotation!=null||suspendedRule!=null)throw new InvalidOperationException("Stop the current activity first.");recoveryAttempts=0;session=Launch(rule);break;
+        case "rotate":StartRotation(true);break;
         case "stop":manualPaused=false;StopAll();break;
         case "pause":PauseManual();break;
         case "minimize":WorkerWindow(6);break;
@@ -233,10 +257,11 @@ internal sealed partial class MainWindow {
         case "renameProfile":ProfileManager.Rename(state,TextArg(m,"name"),TextArg(m,"newName"));profileResult="Renamed profile";break;
         case "deleteProfile":ProfileManager.Delete(state,TextArg(m,"name"));profileResult="Deleted saved queue";break;
         case "notesRead":SendNotes();return;
-        case "notesSave":string savedNoteId=NotesStore.Save(TextArg(m,"id"),TextArg(m,"title"),TextArg(m,"body"),TextArg(m,"kind"),BoolArg(m,"resolved"));SendNotes("Note saved",savedNoteId);return;
+        case "notesCreate":if(!String.IsNullOrEmpty(TextArg(m,"id")))throw new ArgumentException("New notes must not contain an existing ID.");NotesStore.Create(TextArg(m,"title"),TextArg(m,"body"),TextArg(m,"kind"),BoolArg(m,"resolved"));SendNotes("Note added");return;
+        case "notesUpdate":string savedNoteId=NotesStore.Update(TextArg(m,"id"),TextArg(m,"title"),TextArg(m,"body"),TextArg(m,"kind"),BoolArg(m,"resolved"));SendNotes("Note updated",savedNoteId);return;
         case "notesDelete":NotesStore.Delete(TextArg(m,"id"));SendNotes("Note deleted");return;
         case "setting":bool v=BoolArg(m,"value");switch(TextArg(m,"key")){case "tray":trayOnMinimize.Checked=v;break;case "real":state.PauseForGames=v;break;case "discord":state.PauseWithoutDiscord=v;break;case "recovery":state.Recover=v;break;default:throw new ArgumentException("Unsupported setting.");}break;
-        default:throw new ArgumentException("Unknown command.");}
+        default:throw new ArgumentException("Unknown command: "+op);}
         if(queueChanged){if(rotation==null)queueFinished=false;ApplyQueueEdit(oldDuration);SendCatalogueIfQueueChanged();}SaveState(profileResult!=null);UpdateSession();UpdateRotationUI();SendWebState();if(profileResult!=null)PostWeb(new{type="profileResult",message=profileResult});
     }catch(Exception ex){LocalStore.Log("bridge-error",ex.Message);PostWeb(new {type="error",message=ex.Message});SendWebState();}}
 }

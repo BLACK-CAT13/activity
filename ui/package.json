@@ -1,6 +1,6 @@
 {
   "name": "activity-ui",
-  "version": "6.2.0-beta.1",
+  "version": "6.2.1-beta.1",
   "private": true,
   "scripts": {
     "build": "esbuild entry.tsx --bundle --minify --platform=browser --target=chrome120 --outfile=bundle.js --legal-comments=inline"

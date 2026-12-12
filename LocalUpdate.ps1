@@ -113,7 +113,7 @@ function RequireClosed {
 function BackupSettings {
     $backup = Join-Path $root ('settings-backups\'+[DateTime]::UtcNow.ToString('yyyyMMdd-HHmmss')+'-'+[guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Path $backup -Force | Out-Null
-    foreach ($name in @('settings-v3.json','settings-v3.json.bak','activity.sqlite3','activity.sqlite3-wal','activity.sqlite3-shm')) {
+    foreach ($name in @('settings-v3.json','settings-v3.json.bak','activity.sqlite3','activity.sqlite3-wal','activity.sqlite3-shm','notes-v1.json','notes-v1.json.bak')) {
         $p = Join-Path $legacy $name
         if (Test-Path -LiteralPath $p -PathType Leaf) { Copy-Item -LiteralPath $p -Destination $backup }
     }
@@ -201,7 +201,7 @@ try {
         if ($commit -cnotmatch '^[a-f0-9]{40}$') { throw 'Invalid bootstrap commit.' }
         $dirty = GitText -Arguments @('-C',$PSScriptRoot,'status','--porcelain','--untracked-files=no')
         if ($dirty) { throw 'Tracked source has local changes. Use a clean checkout.' }
-        $version = '6.2.0-preview'
+        $version = '6.2.1-preview'
         $sequence = 0
         if ($Candidate) { $sequence = $s.active.sequence }
         Write-Host "Reviewed local preview from $commit. This is not a stable release."
