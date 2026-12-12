@@ -1,8 +1,0 @@
-ACTIVITY — ONE-TIME REPOSITORY IMPORT
-
-Extract the entire ZIP to a new writable folder, then double-click IMPORT_TO_GITHUB.cmd.
-Requires Git for Windows (https://git-scm.com/download/win) and your normal GitHub sign-in with access to the private repository and permission to write workflow files. Git must have your commit identity configured. No passwords or tokens should be pasted into ChatGPT.
-
-This script verifies the original source manifest, clones the repository into Activity-repository, checks the exact initial commit, copies only manifest-listed files, commits the source, and pushes without force. The source package itself is not altered. The working app, user data and installed version are not touched. If the remote already changed or the destination exists, the script stops rather than overwriting it. If you made your own local source changes, reconcile them separately before importing this baseline.
-
-If a push fails, inspect Activity-repository and its output. Do not delete any files containing your own work. A successful push should trigger the Windows CI workflow; CI results must still be checked. No installer, updater or new v5.3 features are included.
