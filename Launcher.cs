@@ -73,21 +73,7 @@ internal static class Catalogue
     }
     public static string Download()
     {
-        ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
-        var req = (HttpWebRequest)WebRequest.Create(Endpoint);
-        req.UserAgent = "GameActivityLab/4.0"; req.AllowAutoRedirect = false; req.Timeout = 30000; req.ReadWriteTimeout = 30000;
-        req.AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate;
-        using (var response = (HttpWebResponse)req.GetResponse()) {
-            if (response.StatusCode != HttpStatusCode.OK) throw new IOException("HTTP " + (int)response.StatusCode);
-            using (var input = response.GetResponseStream()) using (var buffer = new MemoryStream()) {
-                byte[] block = new byte[32768]; int n;
-                while ((n = input.Read(block, 0, block.Length)) > 0) {
-                    if (buffer.Length + n > MaxBytes) throw new IOException("Catalogue exceeds size limit.");
-                    buffer.Write(block, 0, n);
-                }
-                return Encoding.UTF8.GetString(buffer.ToArray());
-            }
-        }
+        return Encoding.UTF8.GetString(CatalogueHttp.Read(Endpoint, MaxBytes, 30));
     }
 }
 internal sealed class WorkerSession : IDisposable
@@ -271,11 +257,11 @@ internal sealed partial class MainWindow : Form
         Resize += delegate { SendWindowState(); if (WindowState == FormWindowState.Minimized && trayOnMinimize.Checked) { tray.Visible = true; Hide(); } };
         FormClosing += OnClosing;
         search.TextChanged += delegate { Filter(); }; list.SelectedIndexChanged += delegate { SelectionChanged(); };
-        timer.Interval = 1000; timer.Tick += delegate { Tick(); RefreshChartsIfDue(); if(web==null)RefreshOverview(); else SendWebState(); }; if(!LocalStore.TestMode)timer.Start();
+        timer.Interval = 1000; timer.Tick += delegate { Tick(); RefreshChartsIfDue(); if(web==null)RefreshOverview(); else SendWebState(true); }; if(!LocalStore.TestMode)timer.Start();
         PrepareModernPages(body, library, right, current, rotationBox); InitializeExtras(); Filter(); UpdateSession(); UpdateRotationUI(); RefreshOverview();
         Shown += delegate { if (LocalStore.TestMode) { if(Environment.GetEnvironmentVariable("GAL_WEB_SMOKE")=="1")OpenWebHost(); return; } OpenWebHost(); if (File.Exists(Cache)) LoadCache(); else RefreshCatalogue(); };
     }
-    private static TableLayoutPanel Layout(int columns, int rows) { return new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = columns, RowCount = rows, Margin = Padding.Empty, Padding = Padding.Empty }; }
+    private new static TableLayoutPanel Layout(int columns, int rows) { return new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = columns, RowCount = rows, Margin = Padding.Empty, Padding = Padding.Empty }; }
     private static TableLayoutPanel Card(int rows) { var c = new RoundedTable { Dock=DockStyle.Fill, ColumnCount=1, RowCount=rows, Margin=Padding.Empty }; c.BackColor = SurfaceColor; c.Padding = new Padding(14, 10, 14, 10); c.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100)); return c; }
     private static TableLayoutPanel Pair() { var t = Layout(2, 1); t.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50)); t.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50)); return t; }
     private static Label LabelOf(string value, float size, Color color, bool bold) { var label = new Label { Text = value, Font = new Font("Segoe UI", size, bold ? FontStyle.Bold : FontStyle.Regular) }; StyleLabel(label, color); label.AutoEllipsis = true; return label; }
@@ -373,14 +359,22 @@ internal sealed partial class MainWindow : Form
     private void StartRotation(bool propagateFailure=false)
     {
         if (session != null || rotation != null || suspendedRule != null || cleanupBlocked || queue.Items.Count < 2) { if(propagateFailure)throw new InvalidOperationException("Stop current activity and add at least two games before starting rotation.");return; }
+        var originals = state.RandomDurations ? queue.Items.Cast<GameRule>().Select(g=>g.Minutes).ToArray() : null;
         try {
             queueFinished=false;
+            resumeAfter=null;
             if(state.RandomDurations) RandomizeDurations(0,null,state.RandomMin,state.RandomMax);
             rotation = new RotationPlan(queue.Items.Cast<GameRule>(), TimeSpan.FromMinutes((double)minutes.Value), loopQueue.Checked);
-            if(LocalStore.TestMode){rotation.MarkStarted(DateTime.UtcNow);return;} // isolated smoke test: exercise real plan construction without launching a worker
+            if(LocalStore.TestMode){rotation.MarkStarted(DateTime.UtcNow);undoQueue.Clear();return;} // isolated smoke test: exercise real plan construction without launching a worker
             recoveryAttempts=0; session = Launch(rotation.Current);
             rotation.MarkStarted(DateTime.UtcNow);
-        } catch (Exception ex) { rotation = null; rotationNote = "Rotation start failed: " + ex.Message; if(propagateFailure)throw; }
+            undoQueue.Clear(); // Obsolete edits may refer to different games or duration settings.
+        } catch (Exception ex) {
+            rotation = null;
+            if (originals!=null) for(int i=0;i<originals.Length;i++) ((GameRule)queue.Items[i]).Minutes=originals[i];
+            rotationNote = "Rotation start failed: " + ex.Message;
+            if(propagateFailure)throw;
+        }
         UpdateSession(); UpdateRotationUI();
     }
     private void SwitchGame()
@@ -396,16 +390,20 @@ internal sealed partial class MainWindow : Form
         endReason = "Rotation switch"; if (!StopSession()) { CancelRotation("Rotation stopped: previous worker cleanup failed. Use Stop to retry."); UpdateRotationUI(); return; }
         if (!rotation.Advance()) { queueFinished=true; CancelRotation("Rotation completed; all workers stopped."); UpdateSession(); UpdateRotationUI(); return; }
         try {
-            if(ActiveQueueIndex()==0 && state.RandomDurations && state.RerollDurations){RandomizeDurations(0,null,state.RandomMin,state.RandomMax); rotation.Edit(queue.Items.Cast<GameRule>(),TimeSpan.FromMinutes((double)minutes.Value),loopQueue.Checked);}
+            if(ActiveQueueIndex()==0 && state.RandomDurations && state.RerollDurations){undoQueue.Clear();RandomizeDurations(0,null,state.RandomMin,state.RandomMax); rotation.Edit(queue.Items.Cast<GameRule>(),TimeSpan.FromMinutes((double)minutes.Value),loopQueue.Checked);}
             recoveryAttempts=0; session = Launch(rotation.Current);
             rotation.MarkStarted(DateTime.UtcNow);
         } catch (Exception ex) { CancelRotation("Rotation stopped: next worker failed: " + ex.Message); }
         UpdateSession(); UpdateRotationUI();
     }
-    private void CancelRotation(string note) { rotation = null; rotationNote = note; }
+    private void CancelRotation(string note) {
+        rotation = null; rotationNote = note;
+        if (!closing && !queueFinished && !note.StartsWith("Rotation off"))
+            PostWeb(new { type="error", message=note });
+    }
     private void StopAll()
     {
-        queueFinished=false; manualPaused=false; suspendedRule = null; CancelRotation("Rotation off. Stopped by user.");
+        queueFinished=false; manualPaused=false; resumeAfter=null; suspendedRule = null; CancelRotation("Rotation off. Stopped by user.");
         if (StopSession()) UpdateSession(); else stop.Enabled=true;
         UpdateRotationUI();
     }

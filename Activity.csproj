@@ -13,18 +13,24 @@
     <SelfContained>true</SelfContained>
     <PublishTrimmed>false</PublishTrimmed>
     <PublishSingleFile>false</PublishSingleFile>
-    <Version>6.2.1-beta.1</Version>
+    <Version>7.0.0-preview.1</Version>
     <Product>Activity</Product>
     <DefineConstants>$(DefineConstants);ACTIVITY_MODERN</DefineConstants>
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="Launcher.cs;Extras.cs;Modern.cs;WebHost.cs;Upgrade.cs;Resources.cs;JsonCompat.cs;SqliteState.cs;HardwareSensors.cs;UpdateReadiness.cs;WindowChrome.cs;NotesStore.cs" />
+    <Compile Include="Launcher.cs;Extras.cs;Modern.cs;WebHost.cs;Upgrade.cs;Resources.cs;JsonCompat.cs;SqliteState.cs;HardwareSensors.cs;UpdateReadiness.cs;WindowChrome.cs;NotesStore.cs;QueuePlanner.cs;CatalogueHttp.cs" />
     <EmbeddedResource Include="$(WorkerPath)" LogicalName="GAL.Worker" />
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4370.26" />
-    <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.0" />
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.16" />
     <PackageReference Include="LibreHardwareMonitorLib" Version="0.9.6" />
   </ItemGroup>
+  <!-- WebView2 also adds its WPF adapter, which conflicts with WindowsBase in a WinForms-only host. -->
+  <Target Name="SelectWinFormsAdapter" BeforeTargets="ResolveAssemblyReferences">
+    <ItemGroup>
+      <Reference Remove="@(Reference)" Condition="'%(Reference.Filename)' == 'Microsoft.Web.WebView2.Wpf'" />
+    </ItemGroup>
+  </Target>
   <Target Name="ValidateEmbeddedWorker" BeforeTargets="BeforeBuild">
     <Error Condition="'$(WorkerPath)' == '' Or !Exists('$(WorkerPath)')" Text="Build the unchanged lightweight .NET Framework worker first using Build.ps1." />
   </Target>
