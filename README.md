@@ -1,3 +1,33 @@
+# Activity 7 · Windows preview
+
+Activity manages local activity sessions and timed rotations on Windows x64. The desktop application uses React inside WebView2, a self-contained .NET 10 host, and the existing .NET Framework worker. Compatibility is recorded manually. Session time reflects local worker segments.
+
+## Try the preview
+
+1. Exit the existing instance, including the tray icon. Back up `%LOCALAPPDATA%\GameActivityLab` before trying a preview on real data. The desktop preview uses your existing data directory.
+2. For a successful Windows CI run on this branch, download **Activity-Windows-x64** and unpack the artifact. Verify the inner ZIP against its supplied SHA-256 checksum. Extract the entire inner ZIP to a fresh folder and launch `GameActivityLab.exe`. Keep all DLLs, the UI folder and other files together. The Evergreen WebView2 runtime is required.
+3. To build from source, use the .NET 10 x64 SDK, .NET Framework 4.x compiler, Windows PowerShell, Node.js 24 with npm, WebView2 and network access. Run `BUILD_AND_RUN.cmd` from a writable checkout. Running `Build.ps1` alone builds and tests without launching a normal session.
+
+The preview does not enroll your machine in a new channel. The import scripts and original source manifest belong to the initial repository bootstrap. They are not part of setup.
+
+## What to explore
+
+- **Overview** shows the active timer, queue, weekly usage and system resources. Choose Customize dashboard and add Quick launch to put favorites or recent games on the dashboard. A compact player follows you across the other pages.
+- **Library** combines title search, compatibility, genre, type, release year and queue status. Save a named filter under Filters. Click a cover to inspect the exact executable rule, previous sessions and available store metadata. Steam tools manage indexing separately.
+- **Rotation** previews a time budget, respects locks and distributes spare minutes in queue order. During a run the budget applies to upcoming games. Each unlocked game gets 1–1440 minutes. A future random reroll can change a subsequent cycle. Turn off randomize on start for a fixed plan. The estimated finish assumes continuous running.
+- **History** searches up to 5,000 retained local records by start date, title and outcome. Explore the most-used games and export the filtered rows as JSON. The dashboard clips segments to each local day. History totals use full completed segments starting inside the selected period.
+- **Resources** shows average and peak sampled usage over the selected interval. Mark a baseline to see changes in percentage points while on that page. Live measurements depend on available device sensors.
+- **Notes** saves explicit entries and recovers an unfinished draft from the local WebView2 profile. A recovered edit whose original was changed or removed reopens as a separate draft. Add note and Save as new both create distinct entries.
+
+## Verification
+
+The current build runs deterministic tests, native tests with isolated storage, and the real WebView2 smoke test. Check the current Windows CI run and its reports for the exact commit under review. See [the preview checklist](V7_ACCEPTANCE.md) for the scope and manual checks.
+
+---
+
+<details>
+<summary>Historical setup notes for earlier versions</summary>
+
 # Activity 5.3 preview
 
 This is an unmerged Windows validation candidate. See [V5_3_ACCEPTANCE.md](V5_3_ACCEPTANCE.md) and [LOCAL_UPDATES.md](LOCAL_UPDATES.md) before using INSTALL_PREVIEW.cmd. Existing managed installation and user data are preserved; the staged build must pass native tests before activation. No stable update manifest is published yet.
@@ -48,3 +78,5 @@ This package is based on v5.1. Keep the whole release folder together and close 
 - Library: genre, publisher/year search, release-year filter, free/multiplayer/single-player, Steam manifest-based installed filter, hide failed, popular/trending, weekly top sellers and critic-score sorting. Each executable rule remains individually visible, but random and bulk queue additions deduplicate by Discord application ID. Random preview draws without replacement from the current filters and excludes already queued titles. Choose 12–240 results per page and jump directly to a page. Filter/sort/page size persist. Artwork requests are lazy near the viewport.
 - Discovery: Steam appdetails is fetched using existing catalogue SKU mappings, with no account key. Use Load next metadata batch (up to 40) or Index Steam metadata to incrementally fill the cache; stop indexing is available. The index waits at least 2.1 seconds between successful store queries and stops on network errors. Steam chart refresh automatically runs roughly every six hours and may also be requested manually. Trending means positive chart rank movement versus the previous week, not real-time player growth. Critic score is the Steam store's Metacritic field where present, not Steam user review ratings. Top sellers uses the public weekly chart endpoint; a failed fetch retains cached data. Data may be incomplete, stale or unavailable. Non-Steam titles and unmapped IDs stay uncategorized; there is no IGDB integration. Installed means a Steam manifest was found in a registered library, not a full installation verification. No non-Steam installation scanner is included.
 - Browser test results: 17 original + 22 upgrade checks passed using the offline React runtime and a mocked native host. Native C# compilation, live Steam API calls, actual process scanning and pause/resume, queue persistence and actual WebView2 rendering remain unverified here. Build.ps1 includes native regression fixtures and the existing WebView2 smoke test. Do not assume native tests have passed until running the build.
+
+</details>

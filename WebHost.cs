@@ -264,7 +264,7 @@ internal sealed partial class MainWindow {
         case "installed":ScanInstalled();break;
         case "scan":if(!monitoring)ScanEnvironment();break;
         case "start":if(session!=null||rotation!=null||suspendedRule!=null)throw new InvalidOperationException("Stop the current activity first.");recoveryAttempts=0;session=Launch(rule);break;
-        case "rotate":StartRotation(true);queueRevision++;break;
+        case "rotate":StartRotation(true,planOnly:LocalStore.TestMode);queueRevision++;break;
         case "stop":manualPaused=false;StopAll();break;
         case "pause":PauseManual();break;
         case "minimize":WorkerWindow(6);break;
