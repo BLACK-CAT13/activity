@@ -1,0 +1,375 @@
+// Browser-only test fixture. Never copied by Build.ps1 or loaded by the desktop application.
+(() => {
+  const names = [
+    'Elden Ring',
+    'Cyberpunk 2077',
+    'Hollow Knight',
+    'Baldur’s Gate 3',
+    'Hades II',
+    'Red Dead Redemption 2',
+    'Forza Horizon 5',
+    'Outer Wilds',
+    'Stardew Valley',
+    'DOOM Eternal',
+    'Portal 2',
+    'Disco Elysium',
+    'Control',
+    'Sifu',
+    'Horizon Zero Dawn',
+    'No Man’s Sky',
+    'The Witcher 3: Wild Hunt',
+    'Dead Cells',
+    'Ori and the Will of the Wisps',
+    'Tunic',
+    'Celeste',
+    'Journey',
+    'Stray',
+    'Death Stranding',
+    'Lies of P',
+    'Limbo',
+    'Fallout 4',
+    'Inside',
+    'Risk of Rain 2',
+    'Ghostrunner',
+    'Sekiro',
+    'Terraria',
+  ];
+  const games = names.map((name, i) => ({
+    id: i + 1 + '|game' + (i + 1) + '.exe',
+    appId: String(i + 1),
+    name,
+    path: 'game' + (i + 1) + '.exe',
+    genre: ['Action · RPG', 'RPG', 'Adventure', 'Strategy · RPG'][i % 4],
+    year: [2022, 2020, 2017, 2023, 2025, 2018, 2021, 2019][i % 8],
+    status: i % 3 ? 'Untested' : 'Confirmed',
+    free: i % 3 === 0,
+    installed: i % 2 === 0,
+    single: true,
+    rank: i + 1,
+  }));
+  const byId = (id) => games.find((x) => x.id === id);
+  const date = (offset, hour = 12) => {
+    const d = new Date();
+    d.setDate(d.getDate() - offset);
+    d.setHours(hour, 0, 0, 0);
+    return d;
+  };
+  const stamp = (d) =>
+    [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-') +
+    ' ' +
+    String(d.getHours()).padStart(2, '0') +
+    ':00';
+  const days = [2, 3.5, 0.75, 4.5, 2.75, 1.25, 3.75];
+  const records = games
+    .slice(0, 14)
+    .map((g, i) => ({
+      id: g.id,
+      appId: g.appId,
+      name: g.name,
+      start: stamp(date(Math.floor(i / 2), i % 2 ? 1 : 4)),
+      hours: days[6 - Math.floor(i / 2)] / 2,
+      result: i % 3 ? 'Rotation switch' : 'Stopped',
+    }));
+  const initial = games.slice(0, 6).map((g, i) => ({ id: g.id, minutes: [60, 90, 45, 75, 40, 50][i], locked: i === 2 }));
+  const s = {
+    current: null,
+    queueRevision: 0,
+    running: false,
+    rotation: false,
+    paused: false,
+    manualPaused: false,
+    profiles: [],
+    profileDetails: [],
+    monitorKnown: true,
+    discord: null,
+    queue: initial,
+    repeat: true,
+    favorites: [games[0].id, games[3].id],
+    records,
+    stats: {
+      hours: days.reduce((n, h) => n + h, 0),
+      titles: 14,
+      sessions: 14,
+      days,
+      labels: days.map((_, i) => date(6 - i).toLocaleDateString('en', { weekday: 'short' })),
+    },
+    settings: { tray: true, real: true, recovery: true, discord: false },
+    appVersion: '7.0.0-preview.1',
+    catalogueStatus: 'Sample catalogue',
+    defaultMinutes: 60,
+    metadataStatus: 'Illustrative store data',
+    monitorDetail: 'Preview mode',
+  };
+  const sample = {
+    cpu: 26,
+    cpuTemp: 54,
+    gpu: 45,
+    gpuTemp: 61,
+    ram: 41,
+    ramUsed: 13.1,
+    ramTotal: 32,
+    vram: 24,
+    vramUsed: 2.9,
+    vramTotal: 12,
+    gpuFanRpm: 0,
+    gpuPower: 24,
+    cpuName: 'Simulated CPU',
+    gpuName: 'Simulated GPU',
+    gpuClock: 1534,
+    cores: [{ name: 'CPU / Core #1', load: 12 }],
+  };
+  const preview = !!window.activityDemo;
+  const profiles = new Map([['Evening', { queue: initial.slice(0, 4), repeat: false, defaultMinutes: 45 }]]);
+  const undo = [],
+    requests = [];
+  let notes = [],
+    seq = 0,
+    listener,
+    time = 0;
+  const send = (type, payload) => listener?.({ data: structuredClone({ type, ...payload }) });
+  const current = () => s.queue.findIndex((x) => x.id === s.activeQueueId);
+  const state = () => {
+    s.upcoming = s.queue.slice(current() + 1).concat(s.repeat && s.rotation ? s.queue.slice(0, current()) : []);
+    s.profiles = [...profiles.keys()];
+    s.profileDetails = Array.from(profiles, ([name, p]) => ({
+      name,
+      count: p.queue.length,
+      minutes: p.queue.reduce((a, q) => a + q.minutes, 0),
+      locked: p.queue.filter((x) => x.locked).length,
+      repeat: p.repeat,
+      random: p.randomDurations || false,
+      titles: p.queue.slice(0, 5).map((q) => byId(q.id).name),
+    }));
+    s.canUndo = undo.length > 0;
+    send('state', { state: s });
+  };
+  const snap = () =>
+    structuredClone({
+      queue: s.queue,
+      repeat: s.repeat,
+      defaultMinutes: s.defaultMinutes,
+      randomMin: s.randomMin,
+      randomMax: s.randomMax,
+      randomDurations: s.randomDurations,
+      rerollDurations: s.rerollDurations,
+    });
+  const start = (id, rotate, elapsed = 0) => {
+    const duration = rotate ? s.queue.find((q) => q.id === id).minutes * 60 : 0;
+    Object.assign(s, {
+      activeQueueId: rotate ? id : null,
+      rotation: rotate,
+      running: true,
+      paused: false,
+      manualPaused: false,
+      current: id,
+      elapsed,
+      duration,
+      remaining: rotate ? duration - elapsed : null,
+      cpu: 0.61,
+      memory: 24.7,
+      queueFinished: false,
+    });
+  };
+  const stop = (finished = false) =>
+    Object.assign(s, {
+      rotation: false,
+      running: false,
+      activeQueueId: null,
+      current: null,
+      paused: false,
+      manualPaused: false,
+      queueFinished: finished,
+      elapsed: 0,
+      duration: 0,
+      remaining: null,
+    });
+  const next = () => {
+    const i = current() + 1;
+    if (i < s.queue.length || (s.repeat && s.queue.length > 1)) start(s.queue[i % s.queue.length].id, true);
+    else stop(true);
+  };
+  const sampleAt = (i) =>
+    send('resources', {
+      sample: {
+        ...sample,
+        cpu: Math.round(26 + Math.sin(i * 0.45) * 6 + Math.sin(i * 0.9) * 9),
+        gpu: Math.round(45 + Math.sin(i * 0.2) * 8),
+        timestamp: new Date(Date.now() + Math.min(0, i) * 1000).toISOString(),
+      },
+    });
+  const error = (message) => send('error', { message });
+  function postMessage(m) {
+    const { op, id } = m;
+    if (op === 'art') return send('art', { id, url: '' });
+    if (!preview) requests.push(m);
+    if (op === 'ready') {
+      if (preview) start(s.queue[1].id, true, 2245);
+      send('catalogue', { games });
+      state();
+      send('notes', { notes });
+      for (let i = -60; i <= 0; i++) sampleAt(i);
+      return;
+    }
+    if (op === 'windowTheme') return;
+    if (op === 'windowCommand' && m.action === 'drag') return;
+    if (op.startsWith('notes')) {
+      if (op === 'notesRead') return send('notes', { notes });
+      if (op === 'notesDelete') notes = notes.filter((x) => x.id !== id);
+      else {
+        const item = { ...m, id: op === 'notesCreate' ? 'note' + ++seq : id, updatedUtc: new Date().toISOString() };
+        delete item.op;
+        notes = [item, ...notes.filter((x) => x.id !== item.id)];
+      }
+      return send('notes', {
+        notes,
+        message: op === 'notesDelete' ? 'Note deleted' : 'Note saved',
+        savedId: op === 'notesUpdate' ? id : null,
+      });
+    }
+    if (op.endsWith('Profile')) {
+      if (op === 'saveProfile') profiles.set(m.name, snap());
+      if (op === 'renameProfile') {
+        profiles.set(m.newName, profiles.get(m.name));
+        profiles.delete(m.name);
+      }
+      if (op === 'deleteProfile') profiles.delete(m.name);
+      if (op === 'loadProfile') {
+        undo.push(snap());
+        Object.assign(s, structuredClone(profiles.get(m.name)));
+        s.queueRevision++;
+      }
+      state();
+      send('profileResult', { message: 'Saved queues updated' });
+      return;
+    }
+    if (
+      [
+        'duration',
+        'durationLock',
+        'add',
+        'addMany',
+        'fitQueue',
+        'clear',
+        'remove',
+        'shuffle',
+        'reorder',
+        'randomDurations',
+        'bulkDuration',
+      ].includes(op)
+    ) {
+      undo.push(snap());
+      s.queueRevision++;
+      s.queueFinished = false;
+    }
+    switch (op) {
+      case 'start':
+        start(id, false);
+        break;
+      case 'rotate':
+        undo.length = 0;
+        if (s.randomDurations)
+          for (const x of s.queue)
+            if (!x.locked) x.minutes = s.randomMin + Math.floor(Math.random() * (s.randomMax - s.randomMin + 1));
+        start(s.queue[0].id, true);
+        break;
+      case 'pause':
+        s.paused = !s.paused;
+        s.manualPaused = s.paused;
+        break;
+      case 'stop':
+        stop();
+        break;
+      case 'next':
+        next();
+        break;
+      case 'favorite':
+        s.favorites = s.favorites.includes(id) ? s.favorites.filter((x) => x !== id) : [...s.favorites, id];
+        break;
+      case 'add':
+      case 'addMany':
+        for (const key of m.ids || [id])
+          if (!s.queue.some((x) => x.id === key))
+            s.queue.push({ id: key, minutes: m.minutes || s.defaultMinutes, locked: false });
+        break;
+      case 'undo':
+        if (undo.length) Object.assign(s, undo.pop());
+        s.queueRevision++;
+        break;
+      case 'repeat':
+        s.repeat = m.value;
+        break;
+      case 'clear':
+        s.queue = s.queue.filter((x) => x.id === s.activeQueueId);
+        break;
+      case 'remove':
+        if (m.index === current()) stop();
+        s.queue.splice(m.index, 1);
+        break;
+      case 'shuffle':
+        s.queue.splice(current() + 1, Infinity, ...s.queue.slice(current() + 1).sort(() => Math.random() - 0.5));
+        break;
+      case 'reorder':
+        s.queue.splice(m.to, 0, s.queue.splice(m.from, 1)[0]);
+        break;
+      case 'duration':
+        s.queue[m.index].minutes = m.minutes;
+        break;
+      case 'durationLock':
+        s.queue[m.index].locked = m.value;
+        break;
+      case 'bulkDuration':
+        for (const x of s.queue) if (m.ids.includes(x.id)) x.minutes = m.minutes;
+        break;
+      case 'fitQueue': {
+        const future = s.queue.slice(current() + 1),
+          unlocked = future.filter((x) => !x.locked);
+        const budget = m.minutes - future.reduce((n, x) => n + (x.locked ? x.minutes : 0), 0);
+        unlocked.forEach((x, i) => (x.minutes = Math.floor(budget / unlocked.length) + (i < budget % unlocked.length ? 1 : 0)));
+        break;
+      }
+      case 'randomConfig':
+        Object.assign(s, { randomMin: m.min, randomMax: m.max, randomDurations: m.enabled, rerollDurations: m.reroll });
+        break;
+      case 'randomDurations':
+        for (const x of s.queue.slice(current() + 1))
+          if (!x.locked && (!m.ids.length || m.ids.includes(x.id)))
+            x.minutes = m.min + Math.floor(Math.random() * (m.max - m.min + 1));
+        break;
+      case 'setting':
+        s.settings[m.key] = m.value;
+        break;
+      case 'default':
+        s.defaultMinutes = m.minutes;
+        break;
+      case 'resourceInterval':
+        s.resourceSeconds = m.seconds;
+        break;
+      case 'extendedSensors':
+        s.extendedSensors = m.value;
+        break;
+      default:
+        return error('This action requires the Windows desktop app.');
+    }
+    if (s.rotation) {
+      s.duration = s.queue[current()].minutes * 60;
+      s.remaining = Math.max(0, s.duration - s.elapsed);
+    }
+    state();
+    if (op === 'addMany' || op === 'fitQueue') send('queueResult', { op });
+  }
+  window.chrome = window.chrome || {};
+  window.chrome.webview = { addEventListener: (n, f) => (listener = f), removeEventListener: () => {}, postMessage };
+  if (!preview) window.fixture = { requests, send, state, s, notes: () => notes, games };
+  if (preview)
+    setInterval(() => {
+      time++;
+      if (s.running && !s.paused) {
+        s.elapsed++;
+        if (s.rotation && --s.remaining <= 0) {
+          next();
+          state();
+        } else send('state', { state: { elapsed: s.elapsed, remaining: s.remaining } });
+      }
+      if (time % (s.resourceSeconds || 1) === 0) sampleAt(time);
+    }, 1000);
+})();

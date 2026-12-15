@@ -16,3 +16,6 @@ __pycache__/
 *.log
 /Activity-Windows-x64.zip
 /Activity-Windows-x64.sha256
+
+/ui/inter-*.woff2
+/ui/Inter-LICENSE.txt

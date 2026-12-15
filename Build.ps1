@@ -9,7 +9,7 @@ $source = $root
 $npm = Get-Command npm.cmd -ErrorAction SilentlyContinue
 if (-not $npm) { throw 'Node.js LTS (including npm) is required for the first build. Install from https://nodejs.org/ and reopen the terminal.' }
 Push-Location (Join-Path $root 'ui')
-try { & node.exe (Join-Path $root 'workspace_checks.cjs'); if ($LASTEXITCODE -ne 0) { throw 'Workspace regression tests failed.' }; & node.exe (Join-Path $root 'visual_checks.cjs'); if ($LASTEXITCODE -ne 0) { throw 'Visual system regression tests failed.' }; & node.exe (Join-Path $root 'search_checks.cjs'); if ($LASTEXITCODE -ne 0) { throw 'Fuzzy search regression tests failed.' }; if (Test-Path -LiteralPath 'package-lock.json') { & npm.cmd ci --no-audit --no-fund } else { & npm.cmd install --no-audit --no-fund }; if ($LASTEXITCODE -ne 0) { throw 'Frontend dependency install failed.' }; & npm.cmd run build; if ($LASTEXITCODE -ne 0) { throw 'Frontend build failed.' } } finally { Pop-Location }
+try { & node.exe (Join-Path $root 'studio_checks.cjs'); if ($LASTEXITCODE -ne 0) { throw 'Session planning tests failed.' }; & node.exe (Join-Path $root 'workspace_checks.cjs'); if ($LASTEXITCODE -ne 0) { throw 'Workspace regression tests failed.' }; & node.exe (Join-Path $root 'visual_checks.cjs'); if ($LASTEXITCODE -ne 0) { throw 'Visual system regression tests failed.' }; & node.exe (Join-Path $root 'search_checks.cjs'); if ($LASTEXITCODE -ne 0) { throw 'Fuzzy search regression tests failed.' }; if (Test-Path -LiteralPath 'package-lock.json') { & npm.cmd ci --no-audit --no-fund } else { & npm.cmd install --no-audit --no-fund }; if ($LASTEXITCODE -ne 0) { throw 'Frontend dependency install failed.' }; & npm.cmd run build; if ($LASTEXITCODE -ne 0) { throw 'Frontend build failed.' } } finally { Pop-Location }
 $out = Join-Path $root 'release'
 New-Item -ItemType Directory -Path $out -Force | Out-Null
 $build = Join-Path $env:TEMP ('GAL-build-' + [guid]::NewGuid().ToString('N'))
@@ -69,7 +69,7 @@ try {
     if ($p.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $report)) { throw 'Native self-test failed.' }
     $uiOut = Join-Path $out 'ui'
     New-Item -ItemType Directory -Path $uiOut -Force | Out-Null
-    foreach ($name in @('index.html','styles.css','bundle.js')) { Copy-Item (Join-Path (Join-Path $root 'ui') $name) -Destination $uiOut -Force }
+    foreach ($name in @('index.html','styles.css','studio.css','bundle.js','inter-latin.woff2','inter-latin-ext.woff2','Inter-LICENSE.txt')) { Copy-Item (Join-Path (Join-Path $root 'ui') $name) -Destination $uiOut -Force }
     Write-Host 'Testing actual WebView2 startup and native bridge (isolated settings, no game launch)...'
     $webReport = Join-Path $out 'web-smoke.txt'
     if (Test-Path -LiteralPath $webReport) { Remove-Item -LiteralPath $webReport }

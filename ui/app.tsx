@@ -2,67 +2,2247 @@
 const React = window.React;
 const ReactDOM = window.ReactDOM;
 const R = React;
-const {themeVars,presets}=require('./visual-system.js');
-const {fuzzyScore,normalize}=require('./fuzzy.js');
-const {Dashboard,ResourcePanel,FullResources,defaultLayout}=require('./dashboard.tsx');
-const {RotationSide,SavedQueues,NotesPage}=require('./workspace-tools.tsx');
-const {cleanOrder,emptyNote}=require('./workspace-model.js');
-const Fragment = ({children}) => children;
-const paths = {
- notes:'M5 3h14v18H5z M8 7h8 M8 11h8 M8 15h5', home:'M3 10 12 3l9 7v10a1 1 0 0 1-1 1h-5v-8H9v8H4a1 1 0 0 1-1-1z', library:'M4 5h5v15H4z M12 5h3v15h-3z M18 5l4 14-3 1-4-14', repeat:'M17 2l4 4-4 4 M3 11V9a3 3 0 0 1 3-3h15 M7 22l-4-4 4-4 M21 13v2a3 3 0 0 1-3 3H3', history:'M3 12a9 9 0 1 0 3-7 M3 4v5h5 M12 7v5l4 2', heart:'M20.8 8.5c0 4.2-8.8 10-8.8 10s-8.8-5.8-8.8-10a4.7 4.7 0 0 1 8.8-2.4 4.7 4.7 0 0 1 8.8 2.4Z', settings:'M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7 M10 3h4l.7 2.4 2 .9 2.3-1.1 2 3.5-1.7 1.7v2.3l1.7 1.7-2 3.5-2.3-1.1-2 .9L14 21h-4l-.7-2.4-2-.9L5 18.8l-2-3.5 1.7-1.7v-2.3L3 9.6l2-3.5 2.3 1.1 2-.9z', palette:'M12 3a9 9 0 1 0 0 18h1.5a2 2 0 0 0 1.4-3.4 1.5 1.5 0 0 1 1.1-2.6h2A3 3 0 0 0 21 12a9 9 0 0 0-9-9Z M7 10h.01 M10 6h.01 M15 7h.01 M17 11h.01', search:'M15.5 15.5 21 21 M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0', plus:'M12 5v14 M5 12h14', pause:'M8 5v14 M16 5v14', play:'m8 5 12 7-12 7z', next:'m5 5 10 7-10 7z M19 5v14', stop:'M6 6h12v12H6z', more:'M5 12h.01 M12 12h.01 M19 12h.01', arrow:'M5 12h14 M13 6l6 6-6 6', down:'m6 9 6 6 6-6', grip:'M9 5h.01 M15 5h.01 M9 12h.01 M15 12h.01 M9 19h.01 M15 19h.01', check:'m5 12 4 4L19 6', close:'m6 6 12 12 M18 6 6 18', sun:'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8 M12 2v2 M12 20v2 M2 12h2 M20 12h2 M5 5l1.5 1.5 M17.5 17.5 19 19 M5 19l1.5-1.5 M17.5 6.5 19 5', moon:'M20 15A9 9 0 0 1 9 4 9 9 0 1 0 20 15Z', monitor:'M3 4h18v13H3z M8 21h8 M12 17v4', grid:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z', list:'M8 5h13 M8 12h13 M8 19h13 M3 5h.01 M3 12h.01 M3 19h.01', game:'M7 6h10c3 0 4 4 4 8s-2 5-4 3l-3-3h-4l-3 3c-2 2-4 1-4-3s1-8 4-8Z M6 10h4 M8 8v4 M16 10h.01 M19 12h.01', clock:'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18 M12 7v5l3 2', chip:'M6 6h12v12H6z M9 9h6v6H9z M9 3v3 M15 3v3 M9 18v3 M15 18v3 M3 9h3 M3 15h3 M18 9h3 M18 15h3', disk:'M3 7a9 4 0 1 0 18 0 9 4 0 1 0-18 0 M3 7v10a9 4 0 0 0 18 0V7 M3 12a9 4 0 0 0 18 0', shield:'M12 3l8 3v6c0 4-4 7-8 9-4-2-8-5-8-9V6z m-4 9 3 3 5-6', info:'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18 M12 11v5 M12 7h.01', bell:'M18 8a6 6 0 0 0-12 0v5l-2 3h16l-2-3z M10 20h4', trash:'M4 7h16 M9 7V4h6v3 M6 7l1 13h10l1-13 M10 10v7 M14 10v7', refresh:'M20 7v5h-5 M20 12a8 8 0 1 0-2 5', external:'M13 5h6v6 M19 5l-9 9 M19 13v6H5V5h6', layers:'m12 3 9 5-9 5-9-5z m-9 9 9 5 9-5 m-18 4 9 5 9-5', sliders:'M4 7h16 M4 17h16 M8 4v6 M16 14v6', minus:'M5 12h14', square:'M5 5h14v14H5z', chevron:'m9 6 6 6-6 6'
-};
-function Icon({name,size=18,...rest}) {return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...rest}><path d={paths[name]||paths.game}/></svg>}
-const live=!!(window.chrome&&window.chrome.webview);
-const post=(op,data={})=>{if(live)window.chrome.webview.postMessage({op,...data})};
-let games=[{id:'bo6',name:'Call of Duty: Black Ops 6',short:'Black Ops 6',genre:'Action · Shooter',path:'sp24/sp24-cod.exe',status:'Confirmed'},{id:'cyberpunk',name:'Cyberpunk 2077',genre:'Action RPG',path:'Cyberpunk2077.exe',status:'Untested'},{id:'elden',name:'Elden Ring',genre:'Action RPG',path:'eldenring.exe',status:'Untested'},{id:'rdr',name:'Red Dead Redemption 2',genre:'Adventure',path:'RDR2.exe',status:'Untested'},{id:'bg3',name:"Baldur’s Gate 3",genre:'Role-playing',path:'bg3.exe',status:'Untested'},{id:'alan',name:'Alan Wake 2',genre:'Survival horror',path:'AlanWake2.exe',status:'Untested'}];
-const game=id=>games.find(g=>g.id===id)||{id,name:"Unknown title",genre:"",status:"Untested"};
-const artCache={};const artPending=new Set();const artListeners=new Set();
-const nav=[['Overview','home'],['Library','library'],['Rotation','repeat'],['History','history'],['Resources','chip'],['Favorites','heart'],['Notes','notes'],['Settings','settings']];
-const defaults={mode:'Light',hue:224,tint:28,cardTint:0,linkTint:true,surfaceHue:null,text:100,font:'System',density:'Comfortable',motion:true,resourcePalette:'individual',chrome:'integrated'};
-function onAccent(h,s,l){const f=n=>{const k=(n+h/30)%12,a=s*Math.min(l,1-l);return l-a*Math.max(-1,Math.min(k-3,9-k,1))};const lin=x=>x<=.04045?x/12.92:Math.pow((x+.055)/1.055,2.4);const L=.2126*lin(f(0))+.7152*lin(f(8))+.0722*lin(f(4));return L>.179?'#111111':'#ffffff';}
-const storage=(key,fallback)=>{try{return JSON.parse(localStorage.getItem(key))||fallback}catch{return fallback}};
-const pad=n=>String(n).padStart(2,'0'); const fmt=n=>`${pad(Math.floor(n/3600))}:${pad(Math.floor(n%3600/60))}:${pad(n%60)}`;
-class Art extends R.Component { constructor(p){super(p);this.state={url:artCache[p.id]||''};} componentDidMount(){this.listener=(id,url)=>{if(id===this.props.id)this.setState({url})};artListeners.add(this.listener);this.observe();} componentDidUpdate(old){if(old.id!==this.props.id){this.setState({url:artCache[this.props.id]||''});this.observe();}} componentWillUnmount(){artListeners.delete(this.listener);if(this.observer)this.observer.disconnect();} observe(){if(this.observer)this.observer.disconnect();if(!live)return;if(!window.IntersectionObserver||!this.el){this.request();return}this.observer=new IntersectionObserver(entries=>{if(entries.some(e=>e.isIntersecting)){this.request();this.observer.disconnect()}},{rootMargin:'160px'});this.observer.observe(this.el);} request(){if(live&&!artPending.has(this.props.id)&&!Object.prototype.hasOwnProperty.call(artCache,this.props.id)){artPending.add(this.props.id);post('art',{id:this.props.id});}} render(){let {id,className='',...rest}=this.props;let src=live?this.state.url:'assets/'+id+'.webp';return src?<img ref={el=>this.el=el} loading="lazy" className={'art '+className} src={src} alt="" draggable={false} {...rest}/>:<div ref={el=>this.el=el} className={'art placeholder '+className} aria-hidden="true"><Icon name="game" size={24}/></div>;}}
-function Button({icon,children,kind='',className='',...p}){return <button className={'btn '+kind+' '+className} {...p}>{icon&&<Icon name={icon} size={16}/>} {children}</button>}
-function Status({children,good=true}){return <span className={'status '+(good?'good':'muted')}><i className="dot"/>{children}</span>}
-function Wheel({hue,onChange}){const change=e=>{const b=e.currentTarget.getBoundingClientRect();let a=Math.atan2(e.clientY-b.top-b.height/2,e.clientX-b.left-b.width/2)*180/Math.PI;onChange(Math.round((a+90+360)%360))};return <div className="wheel-wrap"><div className="wheel" role="slider" tabIndex={0} aria-label="Accent hue" aria-valuemin={0} aria-valuemax={359} aria-valuenow={hue} onMouseDown={e=>{change(e);const el=e.currentTarget;const drag=ev=>change({currentTarget:el,clientX:ev.clientX,clientY:ev.clientY});const end=()=>{window.removeEventListener("mousemove",drag);window.removeEventListener("mouseup",end)};window.addEventListener("mousemove",drag);window.addEventListener("mouseup",end)}} onKeyDown={e=>{if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key)){e.preventDefault();onChange((hue+(e.key==='ArrowLeft'||e.key==='ArrowDown'?-3:3)+360)%360)}}}><div className="wheel-inner"><span style={{background:`hsl(${hue},65%,64%)`}}/></div><span className="wheel-handle" style={{transform:`translate(-50%,-50%) rotate(${hue}deg) translateY(-70px) rotate(${-hue}deg)`,background:`hsl(${hue},75%,55%)`}}/></div><span className="small muted">Drag to choose a color</span></div>}
-class App extends R.Component {
- constructor(p){super(p);this.state={native:live,ready:!live,colorTarget:'Accent',rotation:false,discord:null,realGame:'',records:[],stats:{hours:0,titles:0,sessions:0,days:[0,0,0,0,0,0,0],labels:['','','','','','','']},memory:null,cpu:null,remaining:null,defaultMinutes:120,catalogueStatus:'Waiting for native host',pageIndex:0,pageSize:storage('gal-page-size',48),pageJump:'1',genreFilter:storage('gal-genre','All genres'),sortOrder:storage('gal-sort','Name A–Z'),yearFilter:storage('gal-year',''),hideFailed:storage('gal-hide-failed',false),selected:[],randomOpen:false,randomCount:10,randomMinutes:120,randomPreview:null,updateChannel:storage('activity-update-channel','stable'),queueSearch:'',queueFollow:storage('activity-queue-follow',{enabled:true}).enabled!==false,queueSelected:[],randomMin:60,randomMax:180,randomDurations:false,rerollDurations:false,randomDraft:null,resourceSample:null,extendedSensors:true,resourceSeconds:1,resourceHistory:[],resourceRange:60,resourceStyle:'line',bulkMinutes:120,profileName:'',profileChoice:'',profileConfirm:null,profileRename:false,profilePending:false,rotationOrder:cleanOrder(storage('activity-rotation-tools',[])),sidebarMini:storage('activity-sidebar-mini',false),notes:live?[]:storage('activity-preview-notes',[]),notesReady:!live,notesError:'',noteDraft:emptyNote(),notePending:false,metadataStatus:'Metadata not refreshed',page:'Overview',appearance:false,theme:{...defaults,...storage('gal-preview-theme',{})},search:'',filter:storage('gal-library-filter','All games'),view:storage('gal-library-view','Grid'),favorites:storage('gal-preview-favorites',['bo6','elden']),queue:storage('gal-preview-queue',[{id:'cyberpunk',minutes:120},{id:'elden',minutes:120},{id:'rdr',minutes:120}]),current:'bo6',elapsed:5058,duration:7200,running:true,paused:false,repeat:true,settings:storage('gal-preview-settings',{discord:true,real:true,recovery:true,tray:true,history:true,art:true}),toast:'',range:'7 days',drag:null,menu:null};if(live){games=[];Object.assign(this.state,{current:null,running:false,elapsed:0,duration:0,queue:[],favorites:[],repeat:true});}}
- componentDidMount(){if(live){this.receive=e=>{let m=e.data;if(typeof m==='string'){try{m=JSON.parse(m)}catch{return}}if(m.type==='catalogue'){games=m.games;this.setState({metadataStatus:m.metadataStatus||'',chartUtc:m.chartUtc||''})}else if(m.type==='state'){this.setState({...m.state,ready:true})}else if(m.type==='profileResult'){this.setState(s=>({profilePending:false,profileConfirm:null,profileRename:false,profileName:'',profileChoice:s.profiles?.includes(s.profileTarget)?s.profileTarget:s.profiles?.includes(s.profileChoice)?s.profileChoice:'',queueSelected:s.profileOp==='loadProfile'?[]:s.queueSelected,queueSearch:s.profileOp==='loadProfile'?'':s.queueSearch,randomDraft:s.profileOp==='loadProfile'?null:s.randomDraft}));this.toast(m.message)}else if(m.type==='notes'){this.setState(s=>({notes:m.notes||[],notesReady:true,notesError:'',notePending:false,noteDraft:m.savedId?((m.notes||[]).find(n=>n.id===m.savedId)||emptyNote()):m.message?emptyNote():s.noteDraft}));if(m.message)this.toast(m.message)}else if(m.type==='notesError'){this.setState({notesReady:false,notePending:false,notesError:m.message});this.toast(m.message)}else if(m.type==='windowState'){this.setState({windowMaximized:!!m.maximized})}else if(m.type==='resources'){this.setState(s=>({resourceSample:m.sample,resourceHistory:[...s.resourceHistory,m.sample].slice(-3600)}))}else if(m.type==='art'){artPending.delete(m.id);artCache[m.id]=m.url||'';artListeners.forEach(f=>f(m.id,m.url||''))}else if(m.type==='error'){this.setState({profilePending:false,notePending:false});this.toast(m.message);}};window.chrome.webview.addEventListener('message',this.receive);post('ready');this.syncChrome();this.systemTheme=window.matchMedia('(prefers-color-scheme:dark)');this.systemThemeListener=()=>{this.forceUpdate();this.syncChrome()};this.systemTheme.addEventListener('change',this.systemThemeListener);}this.timer=setInterval(()=>{if(!live&&this.state.running&&!this.state.paused&&this.state.elapsed<this.state.duration)this.setState(s=>({elapsed:s.elapsed+1}))},1000);this.keys=e=>{if(e.key==='Escape')this.setState({appearance:false,menu:null,randomOpen:false})};window.addEventListener('keydown',this.keys)}
- componentWillUnmount(){if(live){window.chrome.webview.removeEventListener('message',this.receive);this.systemTheme?.removeEventListener('change',this.systemThemeListener);}clearInterval(this.timer);window.removeEventListener('keydown',this.keys)}
- componentDidUpdate(prev,old){if(live&&old.theme!==this.state.theme)this.syncChrome();for(const [prop,key] of [['theme','gal-preview-theme'],['queue','gal-preview-queue'],['favorites','gal-preview-favorites'],['settings','gal-preview-settings'],['pageSize','gal-page-size'],['genreFilter','gal-genre'],['sortOrder','gal-sort'],['yearFilter','gal-year'],['hideFailed','gal-hide-failed'],['filter','gal-library-filter'],['view','gal-library-view']])if((!live||['theme','pageSize','genreFilter','sortOrder','yearFilter','hideFailed','filter','view'].includes(prop))&&old[prop]!==this.state[prop]){try{localStorage.setItem(key,JSON.stringify(this.state[prop]))}catch{}}if(this.state.page==='Overview'&&(old.page!=='Overview'||old.activeQueueId!==this.state.activeQueueId||old.queueFinished!==this.state.queueFinished||old.rotation!==this.state.rotation||old.queueFollow!==this.state.queueFollow)&&this.state.queueFollow){requestAnimationFrame(()=>{const list=document.querySelector('.overview-queue');if(!list)return;const active=list.querySelector('.queue-current');if(active){const top=active.getBoundingClientRect().top-list.getBoundingClientRect().top+list.scrollTop;list.scrollTo({top:Math.max(0,top-list.clientHeight/2+active.offsetHeight/2),behavior:this.state.theme.motion?'smooth':'auto'});}else if(this.state.queueFinished)list.scrollTop=list.scrollHeight;else list.scrollTop=0;});}}
- syncChrome(){const t=this.state.theme,dark=t.mode==='Dark'||t.mode==='OLED'||(t.mode==='System'&&window.matchMedia('(prefers-color-scheme:dark)').matches);const v=themeVars(t,dark);post('windowTheme',{dark,integrated:t.chrome!=='native',caption:v['--canvas'],foreground:v['--fg']});}
- theme=(k,v)=>this.setState(s=>({theme:{...s.theme,[k]:v}}));
- toast=(message)=>{clearTimeout(this.toastTimer);this.setState({toast:message});this.toastTimer=setTimeout(()=>this.setState({toast:''}),2700)};
- profileAction=(op,payload)=>{if(!live){this.toast('Saved queue operations require the desktop host');return}this.setState({profilePending:true,profileOp:op,profileTarget:payload.newName||payload.name});post(op,payload)};
- noteAction=(op,payload)=>{if(live){this.setState({notePending:true});post(op,payload);return}this.setState(s=>{let item={...payload,id:op==='notesCreate'?crypto.randomUUID().replace(/-/g,''):payload.id,updatedUtc:new Date().toISOString()},notes=op==='notesDelete'?s.notes.filter(n=>n.id!==payload.id):[item,...s.notes.filter(n=>n.id!==item.id)];try{localStorage.setItem('activity-preview-notes',JSON.stringify(notes))}catch{}return {notes,noteDraft:op==='notesUpdate'?item:emptyNote()}})};
- setRotationOrder=order=>{const rotationOrder=cleanOrder(order);this.setState({rotationOrder});try{localStorage.setItem('activity-rotation-tools',JSON.stringify(rotationOrder))}catch{}};
- toggleSidebar=()=>{this.setState(s=>{const sidebarMini=!s.sidebarMini;try{localStorage.setItem('activity-sidebar-mini',JSON.stringify(sidebarMini))}catch{}return {sidebarMini}})};
- go=page=>this.setState({page,appearance:false,menu:null,...(page==='Library'||page==='Favorites'?{pageIndex:0,pageJump:'1',selected:[],randomPreview:null}:{})});
- fav=id=>live?post('favorite',{id}):this.setState(s=>({favorites:s.favorites.includes(id)?s.favorites.filter(x=>x!==id):[...s.favorites,id]}));
- add=id=>{if(live){post('add',{id});return}if(this.state.queue.some(x=>x.id===id)){this.toast('Already in the preview queue');return}this.setState(s=>({queue:[...s.queue,{id,minutes:120}]}));this.toast('Added to preview queue')};
- start=id=>{if(live){post('start',{id});this.go('Overview');return}this.setState({current:id,elapsed:0,duration:7200,running:true,paused:false,page:'Overview',menu:null});this.toast('Demo session started — no Discord connection')};
- next=()=>{if(live){post('next');return}const q=this.state.queue;if(!q.length)return this.toast('Add a game to the queue first');this.setState(s=>({current:q[0].id,duration:q[0].minutes*60,elapsed:0,running:true,paused:false,queue:s.repeat?[...q.slice(1),q[0]]:q.slice(1)}));this.toast('Preview switched to '+game(q[0].id).name)};
- reorder=(from,to)=>{if(from===to||from===null||from<0||to<0)return;if(live){post('reorder',{from,to});return}this.setState(s=>{const q=s.queue.slice();q.splice(to,0,q.splice(from,1)[0]);return {queue:q,drag:null}})};
- setMinutes=(index,v)=>live?post('duration',{index,minutes:Math.max(1,Math.min(1440,Number(v)||1))}):this.setState(s=>({queue:s.queue.map((q,i)=>i===index?{...q,minutes:Math.max(1,Math.min(1440,Number(v)||1))}:q)}));
- toggle=k=>live?post('setting',{key:k,value:!this.state.settings[k]}):this.setState(s=>({settings:{...s.settings,[k]:!s.settings[k]}}));
- header(title,sub,action){return <div className="page-header"><div><h1>{title}</h1><p>{sub}</p></div>{action}</div>}
- queueRows(edit=false){let q=this.state.queue,active=this.state.rotation?q.findIndex(x=>x.id===this.state.activeQueueId):-1;return q.length?<div className={'queue-list '+(!edit?'overview-queue':'')}>{q.map((x,i)=>edit&&this.state.queueSearch&&!fuzzyScore(game(x.id),this.state.queueSearch)?null:<div key={x.id} className={'queue-row '+(this.state.drag===i?'dragging ':'')+(i===active?'queue-current':(this.state.queueFinished||active>=0&&i<active)?'queue-completed':'')} draggable={edit&&(!live||!this.state.rotation||i>this.state.queue.findIndex(y=>y.id===this.state.activeQueueId))} onDragStart={e=>{e.dataTransfer.setData('text/plain',String(i));this.setState({drag:i})}} onDragEnd={()=>this.setState({drag:null})} onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();if(!edit)return;this.reorder(Number(e.dataTransfer.getData('text/plain')),i)}}><span className="grip" title="Drag to reorder"><Icon name="grip" size={16}/></span><Art id={x.id}/>{edit&&<input type="checkbox" aria-label={"Select "+game(x.id).name+" in queue"} checked={this.state.queueSelected.includes(x.id)} onChange={()=>this.setState(v=>({queueSelected:v.queueSelected.includes(x.id)?v.queueSelected.filter(y=>y!==x.id):[...v.queueSelected,x.id]}))}/>}<div className="queue-label"><strong>{game(x.id).name}{i===active&&<span className="current-mark">Current</span>}</strong>{edit?<label className="duration-field"><input type="number" min="1" max="1440" value={x.minutes}  onChange={e=>this.setMinutes(i,e.target.value)}/> min <button type="button" className="duration-lock" aria-label={(x.locked?'Unlock ':'Lock ')+game(x.id).name+' duration'} aria-pressed={!!x.locked} onClick={()=>live?post('durationLock',{index:i,value:!x.locked}):this.setState(s=>({queue:s.queue.map((v,j)=>i===j?{...v,locked:!v.locked}:v)}))}>{x.locked?'Locked':'Lock'}</button></label>:<span>{x.minutes} min <span className="mid-dot">·</span> {i===active?(this.state.paused?'Paused':'Running'):(this.state.queueFinished||active>=0&&i<active)?'Completed':i===active+1?'Next':'Queued'}{x.locked?' · Locked':''}</span>}{!edit&&i===active&&<div className="queue-progress"><div className="progress"><div style={{width:(this.state.duration?Math.min(100,100*this.state.elapsed/this.state.duration):0)+'%'}}/></div><span>{fmt(this.state.elapsed)} / {fmt(this.state.duration)}</span></div>}</div>{edit?<div className="queue-actions"><button className="icon-btn" title="Move up" disabled={i===0||(live&&this.state.rotation&&i<=this.state.queue.findIndex(y=>y.id===this.state.activeQueueId)+1)} onClick={()=>this.reorder(i,i-1)}>↑</button><button className="icon-btn" title="Move down" disabled={i===q.length-1||(live&&this.state.rotation&&i<=this.state.queue.findIndex(y=>y.id===this.state.activeQueueId))} onClick={()=>this.reorder(i,i+1)}>↓</button><button className="icon-btn" title="Remove" onClick={()=>live?post('remove',{index:i}):this.setState(s=>({queue:s.queue.filter((_,j)=>j!==i)}))}><Icon name="close" size={16}/></button></div>:<span className="queue-index">{pad(i+1)}</span>}</div>)}</div>:<div className="empty"><Icon name="repeat" size={28}/><strong>Nothing queued</strong><span>Add a title from your library.</span><Button icon="plus" onClick={()=>this.go('Library')}>Browse library</Button></div>}
- overview(){const s=this.state,g=game(s.current),percent=s.duration?Math.min(100,Math.round(s.elapsed/s.duration*100)):0, recent=[['bo6','Today, 20:00 – 22:00'],['cyberpunk','Today, 18:00 – 20:00'],['elden','Today, 16:00 – 18:00']];return <Fragment>{this.header('Overview','Everything you need to manage your sessions.',<Button icon="plus" kind="primary" onClick={()=>this.go('Library')}>Browse games</Button>)}{live&&s.realGame&&<div className="real-banner">{games.find(g=>g.name===s.realGame)?<Art id={games.find(g=>g.name===s.realGame).id}/>:<Icon name="game"/>}<div><strong>Real game detected: {s.realGame}</strong><span>{s.paused?"Rotation paused; resumes when the game closes.":s.settings.real?"Monitoring active; pause will apply on the next tick.":"Automatic pause is disabled."}</span></div><Button onClick={()=>this.go("Settings")}>Diagnostics</Button></div>}<Dashboard widgets={{activity:(<section className="panel activity"><div className="panel-heading"><h2>Current activity</h2><div className="session-heading-actions"><Status good={s.running&&!s.paused}>{!s.running?'Idle':s.paused?'Paused':'Worker active'}</Status>{live&&s.running&&!s.paused&&<div className="worker-menu-anchor"><button className="icon-btn" title="Worker window controls" aria-label="Worker window controls" onClick={()=>this.setState({menu:s.menu==='worker'?null:'worker'})}><Icon name="more"/></button>{s.menu==='worker'&&<div className="worker-menu"><Button icon="minus" onClick={()=>{post('minimize');this.setState({menu:null})}}>Minimize worker</Button><Button icon="square" onClick={()=>{post('restore');this.setState({menu:null})}}>Restore worker</Button></div>}</div>}</div></div>{s.running?<Fragment><div className="hero"><Art id={s.current}/><div className="hero-detail"><div className="eyebrow">LOCAL SESSION</div><h3>{g.short||g.name}</h3><div className="timer"><b>{fmt(s.elapsed)}</b><span>{s.duration?' / '+fmt(s.duration):' · single session'}</span></div><div className="progress-line"><div className="progress"><div style={{width:percent+'%'}}/></div><span>{percent}%</span></div></div></div><div className="metrics"><div><Icon name="chip"/><span>Memory<strong>{live?(s.memory==null?'—':s.memory.toFixed(1)+' MiB'):'24.6 MB'}</strong></span></div><div><Icon name="layers"/><span>CPU<strong>{live?(s.cpu==null?'—':s.cpu.toFixed(2)+' s'):'0.01%'}</strong></span></div><div><Icon name="clock"/><span>Next switch<strong>{live?(s.remaining==null?'—':fmt(s.remaining)):(s.duration-s.elapsed>=3600?fmt(Math.max(0,s.duration-s.elapsed)):fmt(Math.max(0,s.duration-s.elapsed)).slice(3))}</strong></span></div></div><div className="session-actions"><Button icon={s.paused?'play':'pause'} kind="primary" disabled={live&&s.paused&&!s.manualPaused} onClick={()=>live?post('pause'):this.setState({paused:!s.paused})}>{s.paused?(live&&!s.manualPaused?'Auto-paused':'Resume'):'Pause'}</Button><Button icon="next" disabled={live&&(!s.rotation||s.paused)} onClick={this.next}>Next</Button><Button icon="stop" kind="danger" onClick={()=>live?post('stop'):this.setState({running:false,paused:false})}>Stop</Button></div></Fragment>:<div className="empty session-empty"><Icon name="game" size={38}/><strong>No active session</strong><span>Choose a game from the library to start a local session.</span><Button icon="plus" kind="primary" onClick={()=>this.go('Library')}>Choose a game</Button></div>}</section>),queue:(<section className="panel upcoming"><div className="panel-heading"><div><h2>Rotation queue</h2><p>{s.rotation?'Game '+(s.queue.findIndex(x=>x.id===s.activeQueueId)+1)+' of '+s.queue.length:s.queue.length+' in queue'} <span className="mid-dot">·</span> Repeat {s.repeat?'on':'off'}</p></div><Button icon="plus" onClick={()=>this.go('Library')}>Add game</Button></div>{this.queueRows()}<div className="queue-footer"><label className="small muted"><input type="checkbox" checked={this.state.queueFollow} onChange={e=>{const enabled=e.target.checked;this.setState({queueFollow:enabled});try{localStorage.setItem('activity-queue-follow',JSON.stringify({enabled}))}catch{}}}/> Follow active game</label><button className="text-button queue-link" onClick={()=>this.go('Rotation')}>Manage rotation <Icon name="arrow" size={15}/></button></div></section>),stats:(<section className="panel stats"><div className="panel-heading"><h2>Session statistics</h2><span className="small muted">Last 7 days</span></div><div className="stat-summary"><div><span>Local session time</span><strong>{live?s.stats.hours.toFixed(1):'38.5'}<small> h</small></strong></div><div><span>Unique titles</span><strong>{live?s.stats.titles:'12'}</strong></div><div><span>Sessions</span><strong>{live?s.stats.sessions:'24'}</strong></div></div><div className="chart" aria-label="Local session hours"><div className="axis">{[1,.75,.5,.25,0].map(n=><span key={n}>{Math.round(n*(live?Math.max(8,...s.stats.days):8)*10)/10} h</span>)}</div><div className="plot"><div className="chart-lines">{[0,1,2,3,4].map(i=><i key={i}/>)}</div>{(live?s.stats.days:[4,6,3.5,8,4.5,6.5,6]).map((v,i)=><div className="bar-col" key={i}><div className="bar-track"><div className="bar" style={{height:v/(live?Math.max(8,...s.stats.days):8)*100+'%'}} title={v+' hours'}/></div><span>{(live?s.stats.labels:['Mon','Tue','Wed','Thu','Fri','Sat','Sun'])[i]}</span></div>)}</div></div></section>),recent:(<section className="panel recent"><div className="panel-heading"><h2>Recent sessions</h2><button className="text-button" onClick={()=>this.go('History')}>View history <Icon name="arrow" size={15}/></button></div><div className="recent-list">{live?s.records.slice(0,3).map((r,i)=><div className="recent-row" key={i}><Art id={r.id}/><div><strong>{r.name}</strong><span>{r.start}</span></div><b>{r.hours==null?"—":r.hours.toFixed(1)+" h"}</b><span className="small muted">{r.result}</span></div>):recent.map(([id,t])=><div className="recent-row" key={id}><Art id={id}/><div><strong>{game(id).short||game(id).name}</strong><span>{t}</span></div><b>2.0 h</b><span className="completed"><Icon name="check" size={14}/><span>Completed</span></span></div>)}</div><p className="footnote">Local records only, not verified gameplay.</p></section>),resources:<ResourcePanel sample={s.resourceSample} history={s.resourceHistory} live={live} onDetails={()=>this.go('Resources')} extended={s.extendedSensors} onExtended={value=>live?post('extendedSensors',{value}):this.setState({extendedSensors:value})}/>,cpu:<ResourcePanel metric="cpu" sample={s.resourceSample} history={s.resourceHistory} live={live} extended={s.extendedSensors} onExtended={value=>live?post("extendedSensors",{value}):this.setState({extendedSensors:value})}/>,ram:<ResourcePanel metric="ram" sample={s.resourceSample} history={s.resourceHistory} live={live}/>,gpu:<ResourcePanel metric="gpu" sample={s.resourceSample} history={s.resourceHistory} live={live}/>,vram:<ResourcePanel metric="vram" sample={s.resourceSample} history={s.resourceHistory} live={live}/>,temperature:<ResourcePanel metric="gpuTemp" sample={s.resourceSample} history={s.resourceHistory} live={live}/>,power:<ResourcePanel metric="gpuPower" sample={s.resourceSample} history={s.resourceHistory} live={live}/>,app:<ResourcePanel metric="appMemory" sample={s.resourceSample} history={s.resourceHistory} live={live}/>}}/></Fragment>}
- selectGame=id=>this.setState(s=>({selected:s.selected.includes(id)?s.selected.filter(x=>x!==id):[...s.selected,id]}));
- unique(list){const seen=new Set();return list.filter(g=>{const key=g.appId||g.id;if(seen.has(key))return false;seen.add(key);return true;})}
- filtered(favorite=false){const s=this.state,needle=normalize(s.search),key=JSON.stringify([favorite,needle,s.filter,s.hideFailed,s.genreFilter,s.yearFilter,s.sortOrder,s.favorites]);if(this.filteredCache&&this.filteredCache.games===games&&this.filteredCache.key===key)return this.filteredCache.list;const score=g=>fuzzyScore(g,needle);let list=games.filter(g=>(!favorite||s.favorites.includes(g.id))&&(!needle||score(g)>0)&&(s.filter==='All games'||s.filter==='Favorites'&&s.favorites.includes(g.id)||s.filter==='Confirmed'&&g.status==='Confirmed'||s.filter==='Untested'&&g.status==='Untested'||s.filter==='Free to play'&&g.free||s.filter==='Single-player'&&g.single||s.filter==='Multiplayer'&&g.multi||s.filter==='Installed (Steam)'&&g.installed)&&(!s.hideFailed||g.status!=='Failed')&&(s.genreFilter==='All genres'||s.genreFilter==='Uncategorized'&&!g.genre||(g.genre||'').split(' · ').includes(s.genreFilter))&&(!s.yearFilter||String(g.year)===s.yearFilter));if(s.sortOrder==='Popular (Steam)')list=list.filter(g=>g.rank>0).sort((a,b)=>a.rank-b.rank);else if(s.sortOrder==='Trending (Steam)')list=list.filter(g=>g.rank>0&&g.trend>0).sort((a,b)=>b.trend-a.trend||a.rank-b.rank);else if(s.sortOrder==='Top sellers (Steam)')list=list.filter(g=>g.seller>0).sort((a,b)=>a.seller-b.seller);else if(s.sortOrder==='Critic score')list=list.filter(g=>g.critic>0).sort((a,b)=>b.critic-a.critic||a.name.localeCompare(b.name));else if(s.sortOrder==='Newest')list=list.filter(g=>g.year>0).sort((a,b)=>b.year-a.year||a.name.localeCompare(b.name));else list.sort((a,b)=>(needle?score(b)-score(a):0)||a.name.localeCompare(b.name));this.filteredCache={games,key,list};return list;}
- bulkAdd(ids,minutes){if(!ids.length)return this.toast('No titles selected');if(ids.length>1000)return this.toast('Select at most 1000 titles at a time.');if(live)post('addMany',{ids,minutes});else this.setState(s=>{const taken=new Set(s.queue.map(x=>game(x.id).appId||x.id));return {queue:[...s.queue,...this.unique(ids.map(game)).filter(g=>!taken.has(g.appId||g.id)).map(g=>({id:g.id,minutes}))]}});this.setState({selected:[],randomOpen:false,randomPreview:null});}
- randomize(list){const used=new Set(this.state.queue.map(x=>game(x.id).appId||x.id));const pool=this.unique(list).filter(g=>!used.has(g.appId||g.id));const n=Math.max(1,Math.min(1000,Math.floor(Number(this.state.randomCount)||1)));for(let i=pool.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[pool[i],pool[j]]=[pool[j],pool[i]];}this.setState({randomPreview:pool.slice(0,n).map(g=>g.id)});}
- library(favorite=false){const s=this.state,list=this.filtered(favorite),genres=[...new Set(games.flatMap(g=>(g.genre||'').split(' · ').filter(Boolean)))].sort(),maxPage=Math.max(1,Math.ceil(list.length/s.pageSize)),page=Math.max(0,Math.min(maxPage-1,s.pageIndex)),pageList=list.slice(page*s.pageSize,(page+1)*s.pageSize),changePage=n=>this.setState({pageIndex:Math.max(0,Math.min(maxPage-1,n)),pageJump:String(Math.max(1,Math.min(maxPage,n+1)))}),reset=()=>this.setState({search:'',filter:'All games',genreFilter:'All genres',yearFilter:'',hideFailed:false,sortOrder:'Name A–Z',pageIndex:0});return <Fragment>{this.header(favorite?'Favorites':'Library',favorite?'Your saved titles, always within reach.':'Find, organize and preview your game collection.',<Button icon="refresh" onClick={()=>live?post('refresh'):this.toast('Sample catalogue only')}>Refresh library</Button>)}<div className="library-toolbar"><div className="search-box"><Icon name="search"/><input id="game-search" placeholder="Search titles, genres, publisher or paths" value={s.search} onChange={e=>this.setState({search:e.target.value,pageIndex:0})}/>{s.search&&<button className="icon-btn" aria-label="Clear search" onClick={()=>this.setState({search:'',pageIndex:0})}><Icon name="close" size={14}/></button>}</div><div className="segmented">{['Grid','List'].map(v=><button title={v+' view'} aria-label={v+' view'} key={v} className={s.view===v?'selected':''} onClick={()=>this.setState({view:v})}><Icon name={v.toLowerCase()} size={17}/></button>)}</div></div><div className="filter-row"><div className="filters">{['All games','Favorites','Confirmed','Untested'].map(f=><button className={'filter '+(s.filter===f?'selected':'')} key={f} onClick={()=>this.setState({filter:f,pageIndex:0})}>{f}</button>)}</div><span className="small muted">{list.length} matching rules</span></div><div className="discover-tools"><label>Genre <select aria-label="Genre" value={s.genreFilter} onChange={e=>this.setState({genreFilter:e.target.value,pageIndex:0})}>{['All genres','Uncategorized',...genres].map(g=><option key={g}>{g}</option>)}</select></label><label>Sort <select aria-label="Sort games" value={s.sortOrder} onChange={e=>this.setState({sortOrder:e.target.value,pageIndex:0})}>{['Name A–Z','Popular (Steam)','Trending (Steam)','Top sellers (Steam)','Critic score','Newest'].map(g=><option key={g}>{g}</option>)}</select></label><label>Type <select aria-label="Game type" value={['Free to play','Single-player','Multiplayer','Installed (Steam)'].includes(s.filter)?s.filter:'All games'} onChange={e=>this.setState({filter:e.target.value,pageIndex:0})}>{['All games','Free to play','Single-player','Multiplayer','Installed (Steam)'].map(g=><option key={g}>{g}</option>)}</select></label><label>Year <input aria-label="Release year" placeholder="Any" type="number" min="1970" max="2100" value={s.yearFilter} onChange={e=>this.setState({yearFilter:e.target.value,pageIndex:0})}/></label><label className="inline-check"><input type="checkbox" checked={s.hideFailed} onChange={e=>this.setState({hideFailed:e.target.checked,pageIndex:0})}/> Hide failed</label><Button onClick={reset}>Reset</Button></div><div className="discover-tools"><Button icon="plus" onClick={()=>this.setState({randomOpen:!s.randomOpen,randomPreview:null,randomMinutes:s.defaultMinutes})}>Random selection</Button><Button onClick={()=>this.setState({selected:[...new Set([...s.selected,...pageList.map(g=>g.id)])]})}>Select page</Button><Button onClick={()=>{let ids=this.unique(list).map(g=>g.id);if(ids.length>1000)return this.toast('Narrow filters to 1000 unique titles or fewer');this.setState({selected:ids})}}>Select filtered</Button><Button disabled={!s.selected.length} kind="primary" onClick={()=>this.bulkAdd(s.selected,s.defaultMinutes)}>Add selected ({s.selected.length})</Button><Button disabled={!s.selected.length} onClick={()=>this.setState({selected:[]})}>Deselect</Button></div>{live&&<div className="metadata-note"><span>{s.metadataStatus||'Metadata not refreshed'} · Steam only; unknown titles remain uncategorized.</span><Button disabled={s.metadataBusy} onClick={()=>post('metadata')}>Load next metadata batch</Button><Button disabled={s.metadataBusy} onClick={()=>post('indexMetadata')}>Index Steam metadata</Button>{s.metadataBusy&&<Button onClick={()=>post('stopMetadata')}>Stop indexing</Button>}<Button onClick={()=>post('charts')}>Refresh charts</Button><Button onClick={()=>post('installed')}>Scan Steam library</Button></div>}{s.randomOpen&&<section className="panel random-panel"><div className="panel-heading"><h2>Random selection</h2><Button onClick={()=>this.setState({randomOpen:false,randomPreview:null})}>Close</Button></div><p className="section-copy">Choose from the current filtered results, excluding titles already queued. No duplicate titles.</p><div className="discover-tools"><label>Games <input aria-label="Random game count" type="number" min="1" max="1000" value={s.randomCount} onChange={e=>this.setState({randomCount:e.target.value,randomPreview:null})}/></label><label>Minutes each <input aria-label="Random game duration" type="number" min="1" max="1440" value={s.randomMinutes} onChange={e=>this.setState({randomMinutes:e.target.value})}/></label><Button onClick={()=>this.randomize(list)}>Preview selection</Button><Button kind="primary" disabled={!s.randomPreview?.length} onClick={()=>this.bulkAdd(s.randomPreview,Math.max(1,Math.min(1440,Math.floor(Number(s.randomMinutes)||1))))}>Add {s.randomPreview?.length||0} games</Button></div>{s.randomPreview&&<div className="random-results">{s.randomPreview.length? s.randomPreview.map(id=><div key={id}>{game(id).name}<button aria-label={'Exclude '+game(id).name} className="icon-btn" onClick={()=>this.setState(v=>({randomPreview:v.randomPreview.filter(x=>x!==id)}))}><Icon name="close" size={14}/></button></div>):'No eligible games in this pool.'}</div>}</section>}<div className={s.view==='Grid'?'game-grid':'game-list'}>{pageList.map(g=><article className="game-card" key={g.id}><Art id={g.id}/><label className="card-selection" title="Select game"><input type="checkbox" aria-label={"Select "+g.name} checked={s.selected.includes(g.id)} onChange={()=>this.selectGame(g.id)}/></label><div className="game-card-body"><div className="game-title"><strong>{g.name}</strong><button className={'icon-btn favorite '+(s.favorites.includes(g.id)?'hearted':'')} title={s.favorites.includes(g.id)?'Remove favorite':'Add favorite'} aria-pressed={s.favorites.includes(g.id)} aria-label={'Toggle favorite '+g.name} onClick={()=>this.fav(g.id)}><Icon name="heart" size={21}/></button></div><span className="small muted" title={g.path}>{g.genre||"Uncategorized"}{g.year?" · "+g.year:""}</span>{g.rank>0&&<span className="small muted">Steam #{g.rank}{g.trend>0?" · ↑ "+g.trend:""}</span>}<div className="game-meta"><span className={'compat '+(g.status==='Confirmed'?'confirmed':'')}><Icon name={g.status==='Confirmed'?'check':'info'} size={13}/>{g.status}</span><div>{live&&<button className="icon-btn" title="Record observed compatibility" aria-label={"Record compatibility for "+g.name} onClick={()=>post("compat",{id:g.id})}><Icon name="shield" size={16}/></button>}<button className="icon-btn" title="Add to queue" aria-label={'Add '+g.name+' to queue'} onClick={()=>this.add(g.id)}><Icon name="plus" size={17}/></button><button className="icon-btn play-mini" title={live?"Start local session":"Preview session"} disabled={live&&s.running} aria-label={(live?'Start ':'Preview ')+g.name} onClick={()=>this.start(g.id)}><Icon name="play" size={16}/></button></div></div></div></article>)}</div>{!list.length&&<div className="panel empty"><Icon name="search" size={30}/><strong>No matching titles</strong><span>Try changing your filters or loading Steam metadata.</span><Button onClick={reset}>Reset filters</Button></div>}<div className="pagination-bar"><span className="small muted">{list.length?(page*s.pageSize+1)+'–'+Math.min((page+1)*s.pageSize,list.length):'0'} of {list.length}</span><label>Per page <select aria-label="Games per page" value={s.pageSize} onChange={e=>this.setState({pageSize:+e.target.value,pageIndex:0,pageJump:'1'})}>{[12,24,48,72,96,120,240].map(n=><option key={n}>{n}</option>)}</select></label><Button disabled={page===0} onClick={()=>changePage(0)}>First</Button><Button disabled={page===0} onClick={()=>changePage(page-1)}>Previous</Button><span className="small">Page {page+1} of {maxPage}</span><Button disabled={page>=maxPage-1} onClick={()=>changePage(page+1)}>Next page</Button><Button disabled={page>=maxPage-1} onClick={()=>changePage(maxPage-1)}>Last</Button><form onSubmit={e=>{e.preventDefault();changePage((Math.floor(Number(s.pageJump))||1)-1)}}><label>Go to <input aria-label="Go to page" type="number" min="1" max={maxPage} value={s.pageJump} onChange={e=>this.setState({pageJump:e.target.value})}/></label><button className="btn">Go</button></form></div><p className="footnote">{live?'Compatibility is user-confirmed. Popular = Steam chart rank; trending = improved rank versus previous week. Chart coverage is not universal.':'Sample catalogue only.'}</p></Fragment>}
+const { themeVars, presets } = require('./visual-system.js');
+const { fuzzyScore, normalize } = require('./fuzzy.js');
+const { Dashboard, ResourcePanel, FullResources } = require('./dashboard.tsx');
+const { RotationSide, SavedQueues, NotesPage } = require('./workspace-tools.tsx');
+const { cleanOrder, emptyNote } = require('./workspace-model.js');
+const Fragment = ({ children }) => children;
+const { Icon, Button, Art, live, post, artCache, artPending, artListeners } = require('./elements.tsx');
+const { SessionBar, SessionHero, Weekly, Minutes, Budget } = require('./sessions.tsx');
+const { GameTiles, Detail, History, SavedViews, QuickPlay } = require('./collection.tsx');
+const { noteChanged, recoverNote, span, rotationTime } = require('./studio-model.js');
+const draftKey = live ? 'activity-note-draft-v1' : 'activity-demo-draft-v1';
+let games = [
+  {
+    id: 'bo6',
+    name: 'Call of Duty: Black Ops 6',
+    short: 'Black Ops 6',
+    genre: 'Action · Shooter',
+    path: 'sp24/sp24-cod.exe',
+    status: 'Confirmed',
+  },
+  { id: 'cyberpunk', name: 'Cyberpunk 2077', genre: 'Action RPG', path: 'Cyberpunk2077.exe', status: 'Untested' },
+  { id: 'elden', name: 'Elden Ring', genre: 'Action RPG', path: 'eldenring.exe', status: 'Untested' },
+  { id: 'rdr', name: 'Red Dead Redemption 2', genre: 'Adventure', path: 'RDR2.exe', status: 'Untested' },
+  { id: 'bg3', name: 'Baldur’s Gate 3', genre: 'Role-playing', path: 'bg3.exe', status: 'Untested' },
+  { id: 'alan', name: 'Alan Wake 2', genre: 'Survival horror', path: 'AlanWake2.exe', status: 'Untested' },
+];
+let byId = new Map(games.map((g) => [g.id, g]));
+const game = (id) => byId.get(id) || { id, name: 'Unknown title', genre: '', status: 'Untested' };
+const nav = [
+  ['Overview', 'layout'],
+  ['Library', 'library'],
+  ['Favorites', 'heart'],
+  ['Rotation', 'repeat'],
+  ['History', 'history'],
+  ['Resources', 'pulse'],
+  ['Notes', 'notes'],
+  ['Settings', 'settings'],
+];
+const types = ['Free to play', 'Single-player', 'Multiplayer', 'Installed (Steam)', 'No sessions yet'];
 
- randomBounds(){const s=this.state,min=Number((s.randomDraft||{}).min??s.randomMin),max=Number((s.randomDraft||{}).max??s.randomMax);if(!Number.isInteger(min)||!Number.isInteger(max)||min<1||max>1440||min>max){this.toast('Enter a valid duration range (1–1440 minutes).');return null}return {min,max};}
- randomConfig(enabled,reroll){const b=this.randomBounds();if(!b)return;if(live)post('randomConfig',{...b,enabled,reroll});else this.setState({randomDurations:enabled,rerollDurations:reroll,randomMin:b.min,randomMax:b.max});this.setState({randomDraft:null});}
- randomDurations(ids){const b=this.randomBounds();if(!b)return;if(live)post('randomDurations',{...b,ids});else this.setState(s=>({queue:s.queue.map(x=>!x.locked&&(!ids.length||ids.includes(x.id))?{...x,minutes:b.min+Math.floor(Math.random()*(b.max-b.min+1))}:x)}));}
- rotation(){return <Fragment>{this.header('Rotation','Organize the queue and choose individual session durations.',<Button icon="plus" kind="primary" onClick={()=>this.go('Library')}>Add games</Button>)}<div className="two-col"><section className="panel"><div className="panel-heading"><h2>Rotation queue</h2><span className="muted small">{this.state.queue.length} titles</span></div><p className="section-copy">Edit upcoming titles while the rotation is running. The current game stays in place.</p><div className="discover-tools"><input aria-label="Search queue" placeholder="Search queue" value={this.state.queueSearch} onChange={e=>this.setState({queueSearch:e.target.value})}/><Button onClick={()=>live?post('shuffle'):this.setState(v=>({queue:v.queue.slice().reverse()}))}>Shuffle upcoming</Button><Button disabled={!this.state.canUndo} onClick={()=>post('undo')}>Undo</Button><Button onClick={()=>this.setState(v=>({queueSelected:v.queue.map(x=>x.id)}))}>Select all</Button></div><div className="discover-tools"><label>Minutes <input aria-label="Bulk minutes" type="number" min="1" max="1440" value={this.state.bulkMinutes} onChange={e=>this.setState({bulkMinutes:e.target.value})}/></label><Button disabled={!this.state.queueSelected.length} onClick={()=>{let ids=this.state.queueSelected,minutes=Math.max(1,Math.min(1440,Math.floor(Number(this.state.bulkMinutes)||1)));if(live)post('bulkDuration',{ids,minutes});else this.setState(v=>({queue:v.queue.map(x=>ids.includes(x.id)?{...x,minutes}:x)}));this.setState({queueSelected:[]})}}>Set duration ({this.state.queueSelected.length})</Button></div>{this.queueRows(true)}<div className="section-actions"><Button icon="play" kind="primary" disabled={this.state.queue.length<2||(live&&this.state.running)} onClick={()=>live?post('rotate'):this.next()}>{live?'Start rotation':'Preview rotation'}</Button><Button icon="trash"  onClick={()=>live?post('clear'):this.setState({queue:[]})}>{this.state.rotation?"Clear upcoming / other games":"Clear queue"}</Button></div></section><RotationSide order={this.state.rotationOrder} onOrder={this.setRotationOrder} panels={{preferences:<Fragment><div className="setting-row"><div><strong>Repeat queue</strong><span>Return to the first title after the last.</span></div><button role="switch" aria-label="Repeat queue" aria-checked={this.state.repeat} className={'switch '+(this.state.repeat?'on':'')}  onClick={()=>live?post('repeat',{value:!this.state.repeat}):this.setState(s=>({repeat:!s.repeat}))}/></div><div className="setting-row"><div><strong>Default duration</strong><span>Used when adding titles.</span></div><span>{live?<input type="number" min="1" max="1440" value={this.state.defaultMinutes} onChange={e=>post("default",{minutes:Math.max(1,Math.min(1440,Number(e.target.value)||1))})}/>:120} min</span></div></Fragment>,random:<Fragment><p className="section-copy">Randomize unlocked titles; the active and completed titles stay unchanged during a rotation.</p><div className="discover-tools"><label>Min <input aria-label="Random minimum minutes" type="number" min="1" max="1440" value={(this.state.randomDraft||{}).min??this.state.randomMin} onChange={e=>this.setState(v=>({randomDraft:{...v.randomDraft,min:e.target.value}}))}/></label><label>Max <input aria-label="Random maximum minutes" type="number" min="1" max="1440" value={(this.state.randomDraft||{}).max??this.state.randomMax} onChange={e=>this.setState(v=>({randomDraft:{...v.randomDraft,max:e.target.value}}))}/></label></div><div className="setting-row"><div><strong>Randomize on rotation start</strong><span>Assign each unlocked title a random duration.</span></div><button role="switch" aria-label="Randomize on rotation start" aria-checked={this.state.randomDurations} className={'switch '+(this.state.randomDurations?'on':'')} onClick={()=>this.randomConfig(!this.state.randomDurations,this.state.rerollDurations)}/></div><div className="setting-row"><div><strong>Reroll each repeat cycle</strong><span>Refresh unlocked durations at the start of a new cycle.</span></div><button role="switch" aria-label="Reroll each repeat cycle" aria-checked={this.state.rerollDurations} className={'switch '+(this.state.rerollDurations?'on':'')} onClick={()=>this.randomConfig(this.state.randomDurations,!this.state.rerollDurations)}/></div><div className="discover-tools"><Button onClick={()=>this.randomConfig(this.state.randomDurations,this.state.rerollDurations)}>Save range</Button><Button onClick={()=>this.randomDurations([])}>Randomize all</Button><Button disabled={!this.state.queueSelected.length} onClick={()=>this.randomDurations(this.state.queueSelected)}>Randomize selected</Button></div></Fragment>,profiles:<SavedQueues state={this.state} onChange={value=>this.setState(value)} onAction={this.profileAction}/>,help:<div className="callout"><Icon name="info"/><span>{live?"Queue edits preserve the current timer. Clearing keeps the active game. Removing it requires confirmation and stops rotation. Stop first to replace the queue with a profile.":"Preview controls only change local sample state."}</span></div>}}/></div></Fragment>}
- history(){return <Fragment>{this.header('History','Review local session records and durations.')}<section className="panel"><div className="panel-heading"><h2>Session records</h2><span className="small muted">{live?'Local records':'Illustrative data'}</span></div><table className="history-table"><thead><tr><th>Title</th><th>Date &amp; time</th><th>Duration</th><th>Outcome</th></tr></thead><tbody>{live?this.state.records.map((r,i)=><tr key={i}><td><Art id={r.id}/><strong>{r.name}</strong></td><td>{r.start}</td><td>{r.hours==null?'—':r.hours.toFixed(2)+' h'}</td><td>{r.result}</td></tr>):[['bo6','20:00 – 22:00'],['cyberpunk','18:00 – 20:00'],['elden','16:00 – 18:00'],['rdr','14:00 – 16:00']].map(([id,t])=><tr key={id}><td><Art id={id}/><strong>{game(id).name}</strong></td><td>Today, {t}</td><td>2.0 h</td><td><span className="completed"><Icon name="check" size={14}/> Completed</span></td></tr>)}</tbody></table><p className="footnote">Local session records are not verified gameplay statistics.</p></section></Fragment>}
- settings(){let groups=[['Application',[['tray','Minimize to system tray','Keep the workspace available in the notification area.'],...(!live?[['history','Keep local history','Store session records locally.']]:[])]],['Monitoring',[['discord','Discord monitoring','Monitor whether the desktop client is running.'],['real','Real-game monitoring','Observe genuine game sessions.'],['recovery','Automatic recovery','Handle unexpected worker termination.']]],...(!live?[['Data & appearance',[['art','Cache artwork','Keep artwork available offline.']]]]:[])];return <Fragment>{this.header('Settings','Manage application preferences and local data.')}<div className="settings-grid">{groups.map(([title,rows])=><section className="panel" key={title}><h2>{title}</h2>{rows.map(([key,label,desc])=><div className="setting-row" key={key}><div><strong>{label}</strong><span>{desc}</span></div><button role="switch" aria-label={label} aria-checked={this.state.settings[key]} className={'switch '+(this.state.settings[key]?'on':'')} onClick={()=>this.toggle(key)}/></div>)}</section>)}{live&&<section className="panel"><h2>Real-game diagnostics</h2><p className="section-copy">{this.state.monitorKnown?(this.state.realGame||'No confirmed game detected'):'Monitoring status unknown'}</p><p className="section-copy">{this.state.monitorDetail||'Waiting for scan'} · {this.state.lastMonitor||'—'}</p>{this.state.realGamePid>0&&<p className="section-copy monitor-path">PID {this.state.realGamePid} · {this.state.realGamePath}</p>}<Button icon="refresh" onClick={()=>post('scan')}>Scan now</Button></section>}{live&&<section className="panel"><h2>Software updates</h2><p className="section-copy">Check the private repository for approved updates. The local updater builds and validates them before activation.</p><div className="discover-tools"><label>Release channel <select aria-label="Release channel" value={this.state.updateChannel} onChange={e=>{const updateChannel=e.target.value;this.setState({updateChannel});try{localStorage.setItem('activity-update-channel',JSON.stringify(updateChannel))}catch{}}}><option value="stable">Stable</option><option value="beta">Beta</option><option value="development">Development</option></select></label><Button icon="refresh" onClick={()=>post('checkUpdates',{channel:this.state.updateChannel})}>Check for updates</Button></div><p className="footnote">Only approved releases are offered. Switching channels never automatically downgrades the installed version.</p></section>}<section className="panel"><h2>Appearance</h2><p className="section-copy">Change the theme, color, text size and spacing.</p><Button icon="palette" onClick={()=>this.setState({appearance:true})}>Customize appearance</Button><p className="footnote">{live?'Settings are saved locally. Artwork is cached automatically.':'Settings are saved for the design preview only.'}</p></section></div></Fragment>}
- appearance(){let t=this.state.theme;const surfaceEditing=this.state.colorTarget==='Surfaces',wheelHue=surfaceEditing?(t.surfaceHue==null?t.hue:t.surfaceHue):t.hue,changeHue=v=>this.theme(surfaceEditing?'surfaceHue':'hue',v);return <div className="appearance-pop" role="dialog" aria-modal="false" aria-label="Appearance"><div className="popover-heading"><div className="pop-icon"><Icon name="palette" size={22}/></div><div><h2>Appearance</h2><p>Make this workspace yours.</p></div><button className="icon-btn" aria-label="Close appearance" onClick={()=>this.setState({appearance:false})}><Icon name="close"/></button></div><div className="appearance-main"><div><div className="segmented color-target">{['Accent','Surfaces'].map(target=><button key={target} className={this.state.colorTarget===target?'selected':''} onClick={()=>this.setState({colorTarget:target})}>{target}</button>)}</div><Wheel hue={wheelHue} onChange={changeHue}/></div><div className="appearance-options"><label>Theme</label><div className="segmented theme-segments">{[['Light','sun'],['Dark','moon'],['OLED','moon'],['System','monitor']].map(([m,ic])=><button key={m} className={t.mode===m?'selected':''} onClick={()=>this.theme('mode',m)}><Icon name={ic} size={15}/>{m}</button>)}</div><label>{surfaceEditing?"Surface color":"Accent color"}</label><div className="swatches">{[224,266,178,145,35,7,330].map(h=><button key={h} aria-label={'Set accent hue '+h} style={{background:`hsl(${h},65%,56%)`}} className={Math.abs(wheelHue-h)<4?'selected':''} onClick={()=>changeHue(h)}>{Math.abs(wheelHue-h)<4&&<Icon name="check" size={14}/>}</button>)}</div>{surfaceEditing&&<label className="tint-link"><input type="checkbox" checked={t.surfaceHue==null} onChange={e=>this.theme('surfaceHue',e.target.checked?null:t.hue)}/> Match accent color</label>}<div className="label-line"><label htmlFor="tint">Background tint</label><span>{t.tint}%</span></div><input id="tint" type="range" min="0" max="100" value={t.tint} onChange={e=>this.theme('tint',+e.target.value)}/><label className="tint-link"><input type="checkbox" checked={t.linkTint} onChange={e=>this.theme('linkTint',e.target.checked)}/> Tint background and cards together</label>{!t.linkTint&&<Fragment><div className="label-line"><label htmlFor="card-tint">Card tint</label><span>{t.cardTint}%</span></div><input id="card-tint" type="range" min="0" max="100" value={t.cardTint} onChange={e=>this.theme('cardTint',+e.target.value)}/></Fragment>}<span className="small muted">Independent surface and accent colors, with contrast-aware text.</span><label>Resource colors</label><select aria-label="Resource color palette" value={t.resourcePalette} onChange={e=>this.theme('resourcePalette',e.target.value)}><option value="individual">Individual metric colors</option><option value="accent">Match accent</option><option value="soft">Soft metric colors</option></select><label>Window frame</label><select aria-label="Window frame" value={t.chrome} onChange={e=>this.theme('chrome',e.target.value)}><option value="integrated">Integrated</option><option value="native">Native Windows</option></select></div></div><div className="theme-presets"><label>Theme presets</label><div>{presets.map(p=><button key={p.name} className="btn" onClick={()=>this.setState(s=>({theme:{...s.theme,...p,linkTint:false}}))}>{p.name}</button>)}</div></div><div className="appearance-bottom"><div><label>Text size</label><div className="segmented">{[90,100,110].map(n=><button className={t.text===n?'selected':''} key={n} onClick={()=>this.theme('text',n)}>{n===90?'A−':n===100?'Aa':'A+'}</button>)}</div></div><div><label htmlFor="font-choice">Font</label><select id="font-choice" value={t.font} onChange={e=>this.theme('font',e.target.value)}><option>System</option><option>Arial</option><option>Georgia</option></select></div><div><label>Density</label><div className="segmented">{['Comfortable','Compact'].map(d=><button key={d} className={t.density===d?'selected':''} onClick={()=>this.theme('density',d)}>{d}</button>)}</div></div><div><label>Animations</label><button role="switch" aria-label="Animations" aria-checked={t.motion} className={'switch '+(t.motion?'on':'')} onClick={()=>this.theme('motion',!t.motion)}/></div></div><div className="popover-footer"><Button onClick={()=>this.setState({theme:{...defaults}})}>Reset defaults</Button><span className="small muted">Saved automatically</span><Button kind="primary" onClick={()=>this.setState({appearance:false})}>Done</Button></div></div>}
- render(){const s=this.state,t=s.theme,dark=t.mode==='Dark'||t.mode==='OLED'||(t.mode==='System'&&window.matchMedia('(prefers-color-scheme:dark)').matches),h=t.hue,ti=t.tint/100,ct=(t.linkTint?t.tint:t.cardTint)/100,sh=t.surfaceHue==null?h:t.surfaceHue;let vars=themeVars(t,dark);return <div className={'shell '+(dark?'dark ':'light ')+(t.motion?'':'no-motion')} style={vars}>{live&&t.chrome!=='native'&&<div className="window-chrome"><div className="window-drag" onPointerDown={e=>{if(e.button===0){if(e.detail===2)post('windowCommand',{action:'maximize'});else post('windowCommand',{action:'drag'})}}}><span className="window-logo"><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M2 12h5l3-7 4 14 3-7h5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/></svg></span><span>Activity</span></div><div className="window-actions"><button aria-label="Minimize window" onClick={()=>post('windowCommand',{action:'minimize'})}>−</button><button aria-label="Maximize or restore window" onClick={()=>post('windowCommand',{action:'maximize'})}>{s.windowMaximized?'❐':'□'}</button><button aria-label="Close window" className="window-close" onClick={()=>post('windowCommand',{action:'close'})}>×</button></div>{!s.windowMaximized&&['left','right','top','bottom','topLeft','topRight','bottomLeft','bottomRight'].map(edge=><div key={edge} className={'window-edge edge-'+edge} onPointerDown={e=>{if(e.button===0){e.preventDefault();post('windowCommand',{action:edge})}}}/>)}</div>}<div className="workspace"><aside className={'sidebar '+(s.sidebarMini?'sidebar-mini':'')}><div className="sidebar-heading"><div className="nav-label">WORKSPACE</div><button className="icon-btn sidebar-toggle" aria-label={s.sidebarMini?'Expand sidebar':'Collapse sidebar'} aria-expanded={!s.sidebarMini} title={s.sidebarMini?'Expand sidebar':'Collapse sidebar'} onClick={this.toggleSidebar}><Icon name="chevron" size={17} style={{transform:s.sidebarMini?'none':'rotate(180deg)'}}/></button></div><nav>{nav.map(([n,ic])=><button key={n} className={'nav-item '+(s.page===n?'active':'')} title={n} aria-label={n} aria-current={s.page===n?'page':undefined} onClick={()=>this.go(n)}><Icon name={ic} size={19}/><span>{n}</span>{s.page===n&&<i/>}</button>)}</nav><div className="sidebar-bottom"><div className="sidebar-status"><Icon name="monitor" size={19}/><div><strong>Discord</strong><span>{live?(s.discord==null?'Checking…':s.discord?'Running':'Not running'):'Preview disconnected'}</span></div></div><div className="sidebar-status"><Icon name="game" size={19}/><div><strong>Session worker</strong><span>{s.running?(live?(s.paused?'Paused':'Active'):'Simulated active'):'Idle'}</span></div></div><button className={'appearance-trigger '+(s.appearance?'selected':'')} title="Appearance" aria-label="Appearance" aria-expanded={s.appearance} onClick={()=>this.setState({appearance:!s.appearance})}><span className="accent-dot"/><span>Appearance</span><Icon name="chevron" size={15}/></button></div></aside><main key={s.page} className="main">{s.page==='Overview'?this.overview():s.page==='Library'?this.library():s.page==='Favorites'?this.library(true):s.page==='Rotation'?this.rotation():s.page==='History'?this.history():s.page==='Resources'?<FullResources sample={s.resourceSample} history={s.resourceHistory} live={live} seconds={s.resourceSeconds} extended={s.extendedSensors} onExtended={value=>live?post('extendedSensors',{value}):this.setState({extendedSensors:value})} onInterval={seconds=>live?post('resourceInterval',{seconds}):this.setState({resourceSeconds:seconds})}/>:s.page==='Notes'?<NotesPage state={s} onChange={value=>this.setState(value)} onAction={this.noteAction}/>:this.settings()}</main></div><footer className="statusbar"><span><i className="dot neutral"/> {live?'Local desktop workspace':'Local design preview'}</span><span>{live?s.catalogueStatus:'Sample catalogue'} <b>{live?games.length+' rules':'6 titles'}</b></span><span className="footer-right">{s.appVersion?'v'+s.appVersion:'v6 preview'} <span className="mid-dot">·</span> {live?'Real game: '+(s.monitorKnown?(s.realGame||'None confirmed'):'Checking / unavailable'):'No live Discord connection'}</span></footer>{s.appearance&&<Fragment><div className="popover-dismiss" onClick={()=>this.setState({appearance:false})}/>{this.appearance()}</Fragment>}{s.toast&&<div className="toast" role="status"><Icon name="info"/>{s.toast}<button className="icon-btn" onClick={()=>this.setState({toast:''})} aria-label="Dismiss"><Icon name="close" size={15}/></button></div>}</div>}
+const defaults = {
+  mode: 'Dark',
+  hue: 256,
+  tint: 16,
+  cardTint: 0,
+  linkTint: true,
+  surfaceHue: null,
+  text: 100,
+  font: 'System',
+  density: 'Comfortable',
+  motion: true,
+  resourcePalette: 'individual',
+  chrome: 'integrated',
+};
+const storage = (key, fallback) => {
+  try {
+    return JSON.parse(localStorage.getItem(key)) || fallback;
+  } catch {
+    return fallback;
+  }
+};
+const priorFilter = storage('gal-library-filter', 'All games');
+const pad = (n) => String(n).padStart(2, '0');
+const fmt = (n) => `${pad(Math.floor(n / 3600))}:${pad(Math.floor((n % 3600) / 60))}:${pad(n % 60)}`;
+function Wheel({ hue, onChange }) {
+  const change = (e) => {
+    const b = e.currentTarget.getBoundingClientRect();
+    let a = (Math.atan2(e.clientY - b.top - b.height / 2, e.clientX - b.left - b.width / 2) * 180) / Math.PI;
+    onChange(Math.round((a + 90 + 360) % 360));
+  };
+  return (
+    <div className="wheel-wrap">
+      <div
+        className="wheel"
+        role="slider"
+        tabIndex={0}
+        aria-label="Accent hue"
+        aria-valuemin={0}
+        aria-valuemax={359}
+        aria-valuenow={hue}
+        onMouseDown={(e) => {
+          change(e);
+          const el = e.currentTarget;
+          const drag = (ev) => change({ currentTarget: el, clientX: ev.clientX, clientY: ev.clientY });
+          const end = () => {
+            window.removeEventListener('mousemove', drag);
+            window.removeEventListener('mouseup', end);
+          };
+          window.addEventListener('mousemove', drag);
+          window.addEventListener('mouseup', end);
+        }}
+        onKeyDown={(e) => {
+          if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) {
+            e.preventDefault();
+            onChange((hue + (e.key === 'ArrowLeft' || e.key === 'ArrowDown' ? -3 : 3) + 360) % 360);
+          }
+        }}
+      >
+        <div className="wheel-inner">
+          <span style={{ background: `hsl(${hue},65%,64%)` }} />
+        </div>
+        <span
+          className="wheel-handle"
+          style={{
+            transform: `translate(-50%,-50%) rotate(${hue}deg) translateY(-70px) rotate(${-hue}deg)`,
+            background: `hsl(${hue},75%,55%)`,
+          }}
+        />
+      </div>
+      <span className="small muted">Drag to choose a color</span>
+    </div>
+  );
 }
-if(ReactDOM.createRoot)ReactDOM.createRoot(document.getElementById('root')).render(<App/>);else ReactDOM.render(<App/>,document.getElementById('root'));
+class App extends R.Component {
+  appId = (id) => game(id).appId || id;
+  known = (id) => byId.has(id);
+
+  rotate = () => {
+    if (live) {
+      this.setState({ startPending: true });
+      post('rotate');
+    } else this.next();
+  };
+  // Slow application state arrives on edits. The host sends a much smaller clock update on other ticks.
+  acceptState = (state) =>
+    this.setState((s) => {
+      const patch = { ...state, ready: true };
+      if (state.queue) {
+        const active = state.rotation ? state.queue.findIndex((x) => x.id === state.activeQueueId) : -1;
+        const available = new Set(
+          state.queue
+            .slice(active + 1)
+            .filter((x) => !x.locked)
+            .map((x) => x.id),
+        );
+        patch.queueSelected = s.queueSelected.filter((id) => available.has(id));
+        if (state.queueRevision !== s.queueRevision || state.activeQueueId !== s.activeQueueId) patch.confirmClear = false;
+      }
+      if (state.running && !s.running && s.startPending)
+        Object.assign(patch, { startPending: false, page: 'Overview', detailId: null });
+      return patch;
+    });
+
+  constructor(p) {
+    super(p);
+    this.state = {
+      native: live,
+      ready: !live,
+      colorTarget: 'Accent',
+      rotation: false,
+      discord: null,
+      realGame: '',
+      records: [],
+      stats: { hours: 0, titles: 0, sessions: 0, days: [0, 0, 0, 0, 0, 0, 0], labels: ['', '', '', '', '', '', ''] },
+      memory: null,
+      cpu: null,
+      remaining: null,
+      defaultMinutes: 120,
+      catalogueStatus: 'Waiting for native host',
+      pageIndex: 0,
+      pageSize: storage('gal-page-size', 48),
+      pageJump: '1',
+      genreFilter: storage('gal-genre', 'All genres'),
+      sortOrder: storage('gal-sort', 'Name A–Z'),
+      yearFilter: storage('gal-year', ''),
+      hideFailed: storage('gal-hide-failed', false),
+      selected: [],
+      randomOpen: false,
+      randomCount: 10,
+      randomMinutes: 120,
+      randomPreview: null,
+      updateChannel: storage('activity-update-channel', 'stable'),
+      queueSearch: '',
+      queueFollow: storage('activity-queue-follow', { enabled: true }).enabled !== false,
+      queueSelected: [],
+      randomMin: 60,
+      randomMax: 180,
+      randomDurations: false,
+      rerollDurations: false,
+      randomDraft: null,
+      resourceSample: null,
+      extendedSensors: true,
+      resourceSeconds: 1,
+      resourceHistory: [],
+      resourceRange: 60,
+      resourceStyle: 'line',
+      bulkMinutes: 120,
+      profileName: '',
+      profileChoice: '',
+      profileConfirm: null,
+      profileRename: false,
+      profilePending: false,
+      rotationOrder: cleanOrder(storage('activity-rotation-tools', [])),
+      sidebarMini: storage('activity-sidebar-mini', false),
+      notes: live ? [] : storage('activity-preview-notes', []),
+      notesReady: !live,
+      notesError: '',
+      noteDraft: emptyNote(),
+      notePending: false,
+      metadataStatus: 'Metadata not refreshed',
+      page: 'Overview',
+      appearance: false,
+      theme: { ...defaults, ...storage('gal-preview-theme', {}) },
+      search: '',
+      filter: types.includes(priorFilter) ? 'All games' : priorFilter,
+      gameType: storage('activity-type', types.includes(priorFilter) ? priorFilter : 'All games'),
+      hideQueued: storage('activity-hide-queued', false),
+      filtersOpen: false,
+      steamOpen: false,
+      views: storage('activity-views-v1', []),
+      detailId: null,
+      confirmClear: false,
+      queuePending: false,
+      editDashboard: false,
+      draftError: '',
+      queueRevision: 0,
+      view: storage('gal-library-view', 'Grid'),
+      favorites: storage('gal-preview-favorites', ['bo6', 'elden']),
+      queue: storage('gal-preview-queue', [
+        { id: 'cyberpunk', minutes: 120 },
+        { id: 'elden', minutes: 120 },
+        { id: 'rdr', minutes: 120 },
+      ]),
+      current: 'bo6',
+      elapsed: 5058,
+      duration: 7200,
+      running: true,
+      paused: false,
+      repeat: true,
+      settings: storage('gal-preview-settings', {
+        discord: true,
+        real: true,
+        recovery: true,
+        tray: true,
+        history: true,
+        art: true,
+      }),
+      toast: '',
+      range: '7 days',
+      drag: null,
+      menu: null,
+    };
+    if (live) {
+      games = [];
+      byId.clear();
+      Object.assign(this.state, {
+        settings: {},
+        current: null,
+        running: false,
+        elapsed: 0,
+        duration: 0,
+        queue: [],
+        favorites: [],
+        repeat: true,
+      });
+    }
+  }
+  componentDidMount() {
+    if (live) {
+      this.receive = (e) => {
+        let m = e.data;
+        if (typeof m === 'string') {
+          try {
+            m = JSON.parse(m);
+          } catch {
+            return;
+          }
+        }
+        if (m.type === 'catalogue') {
+          games = m.games;
+          byId = new Map(games.map((g) => [g.id, g]));
+          this.genres = [...new Set(games.flatMap((g) => (g.genre || '').split(' · ').filter(Boolean)))].sort();
+          for (const id of Object.keys(artCache)) if (!artCache[id]) delete artCache[id];
+          this.setState((s) => ({
+            selected: s.selected.filter((id) => byId.has(id)),
+            randomPreview: null,
+            detailId: byId.has(s.detailId) ? s.detailId : null,
+          }));
+          this.setState({ metadataStatus: m.metadataStatus || '', chartUtc: m.chartUtc || '' });
+        } else if (m.type === 'state') {
+          this.acceptState(m.state);
+        } else if (m.type === 'queueResult') {
+          this.setState({
+            queuePending: false,
+            ...(m.op === 'addMany' ? { selected: [], randomOpen: false, randomPreview: null } : {}),
+          });
+          this.toast(
+            m.persisted === false
+              ? 'Queue changed in memory. Saving failed.'
+              : m.op === 'fitQueue'
+                ? 'Budget applied. Undo is available in Rotation.'
+                : 'Added to rotation queue',
+          );
+        } else if (m.type === 'profileResult') {
+          this.setState((s) => ({
+            profilePending: false,
+            profileConfirm: null,
+            profileRename: false,
+            profileName: '',
+            profileChoice: s.profiles?.includes(s.profileTarget)
+              ? s.profileTarget
+              : s.profiles?.includes(s.profileChoice)
+                ? s.profileChoice
+                : '',
+            queueSelected: s.profileOp === 'loadProfile' ? [] : s.queueSelected,
+            queueSearch: s.profileOp === 'loadProfile' ? '' : s.queueSearch,
+            randomDraft: s.profileOp === 'loadProfile' ? null : s.randomDraft,
+          }));
+          this.toast(m.message);
+        } else if (m.type === 'notes') {
+          const recovered = !this.draftRead ? recoverNote(storage(draftKey, null), m.notes || []) : null;
+          this.draftRead = true;
+          this.setState((s) => ({
+            notes: m.notes || [],
+            notesReady: true,
+            notesError: '',
+            notePending: false,
+            noteDraft: m.savedId
+              ? (m.notes || []).find((n) => n.id === m.savedId) || emptyNote()
+              : m.message
+                ? emptyNote()
+                : recovered || s.noteDraft,
+          }));
+          if (m.message) this.toast(m.message);
+          else if (recovered) this.toast('Draft recovered in Notes');
+        } else if (m.type === 'notesError') {
+          this.setState({ notesReady: false, notePending: false, notesError: m.message });
+          this.toast(m.message);
+        } else if (m.type === 'windowState') {
+          this.setState({ windowMaximized: !!m.maximized });
+        } else if (m.type === 'resources') {
+          this.setState((s) => ({ resourceSample: m.sample, resourceHistory: [...s.resourceHistory, m.sample].slice(-3600) }));
+        } else if (m.type === 'art') {
+          artPending.delete(m.id);
+          artCache[m.id] = m.url || '';
+          artListeners.forEach((f) => f(m.id, m.url || ''));
+        } else if (m.type === 'error') {
+          this.setState({ profilePending: false, notePending: false, queuePending: false, startPending: false });
+          this.toast(m.message);
+        }
+      };
+      window.chrome.webview.addEventListener('message', this.receive);
+      post('ready');
+      this.syncChrome();
+      this.systemTheme = window.matchMedia('(prefers-color-scheme:dark)');
+      this.systemThemeListener = () => {
+        this.forceUpdate();
+        this.syncChrome();
+      };
+      this.systemTheme.addEventListener('change', this.systemThemeListener);
+    }
+    this.timer = setInterval(() => {
+      if (!live && this.state.running && !this.state.paused && this.state.elapsed < this.state.duration)
+        this.setState((s) => ({ elapsed: s.elapsed + 1 }));
+    }, 1000);
+    if (!live) {
+      const restored = recoverNote(storage(draftKey, null), this.state.notes);
+      if (restored) this.setState({ noteDraft: restored });
+    }
+    this.keys = (e) => {
+      if (e.key === 'Escape') this.setState({ appearance: false, menu: null, randomOpen: false });
+    };
+    window.addEventListener('keydown', this.keys);
+  }
+  componentWillUnmount() {
+    if (live) {
+      window.chrome.webview.removeEventListener('message', this.receive);
+      this.systemTheme?.removeEventListener('change', this.systemThemeListener);
+    }
+    clearInterval(this.timer);
+    window.removeEventListener('keydown', this.keys);
+  }
+  componentDidUpdate(prev, old) {
+    if (live && old.theme !== this.state.theme) this.syncChrome();
+    const s = this.state;
+    if (old.noteDraft !== s.noteDraft || (!old.notesReady && s.notesReady)) {
+      try {
+        if (noteChanged(s.noteDraft, s.notes)) localStorage.setItem(draftKey, JSON.stringify(s.noteDraft));
+        else if (s.notesReady) localStorage.removeItem(draftKey);
+        if (s.draftError) this.setState({ draftError: '' });
+      } catch {
+        if (!s.draftError) this.setState({ draftError: 'Draft recovery is unavailable. Save before closing.' });
+      }
+    }
+    const filtersChanged = [
+      'search',
+      'filter',
+      'gameType',
+      'hideFailed',
+      'genreFilter',
+      'yearFilter',
+      'hideQueued',
+      'sortOrder',
+    ].some((k) => old[k] !== s[k]);
+    if (filtersChanged) this.setState({ pageIndex: 0, pageJump: '1', randomPreview: null });
+    if ((s.page === 'Library' || s.page === 'Favorites') && old.pageIndex !== s.pageIndex)
+      document.querySelector('.main')?.scrollTo({ top: 0 });
+    if (old.page !== s.page && s.page !== 'Overview' && s.editDashboard) this.setState({ editDashboard: false });
+    for (const [prop, key] of [
+      ['theme', 'gal-preview-theme'],
+      ['queue', 'gal-preview-queue'],
+      ['favorites', 'gal-preview-favorites'],
+      ['settings', 'gal-preview-settings'],
+      ['pageSize', 'gal-page-size'],
+      ['genreFilter', 'gal-genre'],
+      ['sortOrder', 'gal-sort'],
+      ['yearFilter', 'gal-year'],
+      ['hideFailed', 'gal-hide-failed'],
+      ['filter', 'gal-library-filter'],
+      ['view', 'gal-library-view'],
+      ['views', 'activity-views-v1'],
+      ['gameType', 'activity-type'],
+      ['hideQueued', 'activity-hide-queued'],
+    ])
+      if (
+        (!live ||
+          [
+            'theme',
+            'pageSize',
+            'genreFilter',
+            'sortOrder',
+            'yearFilter',
+            'hideFailed',
+            'filter',
+            'view',
+            'views',
+            'gameType',
+            'hideQueued',
+          ].includes(prop)) &&
+        old[prop] !== this.state[prop]
+      ) {
+        try {
+          localStorage.setItem(key, JSON.stringify(this.state[prop]));
+        } catch {
+          this.toast('Could not save this preference. Check local storage.');
+        }
+      }
+    if (
+      this.state.page === 'Overview' &&
+      (old.page !== 'Overview' ||
+        old.queueRevision !== s.queueRevision ||
+        old.activeQueueId !== this.state.activeQueueId ||
+        old.queueFinished !== this.state.queueFinished ||
+        old.rotation !== this.state.rotation ||
+        old.queueFollow !== this.state.queueFollow) &&
+      this.state.queueFollow
+    ) {
+      requestAnimationFrame(() => {
+        const list = document.querySelector('.overview-queue');
+        if (!list) return;
+        const active = list.querySelector('.queue-current');
+        if (active) {
+          const top = active.getBoundingClientRect().top - list.getBoundingClientRect().top + list.scrollTop;
+          list.scrollTo({
+            top: Math.max(0, top - list.clientHeight / 2 + active.offsetHeight / 2),
+            behavior:
+              this.state.theme.motion && !window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'auto',
+          });
+        } else if (this.state.queueFinished) list.scrollTop = list.scrollHeight;
+        else list.scrollTop = 0;
+      });
+    }
+  }
+  syncChrome() {
+    const t = this.state.theme,
+      dark =
+        t.mode === 'Dark' ||
+        t.mode === 'OLED' ||
+        (t.mode === 'System' && window.matchMedia('(prefers-color-scheme:dark)').matches);
+    const v = themeVars(t, dark);
+    post('windowTheme', { dark, integrated: t.chrome !== 'native', caption: v['--canvas'], foreground: v['--fg'] });
+  }
+  theme = (k, v) => this.setState((s) => ({ theme: { ...s.theme, [k]: v } }));
+  toast = (message) => {
+    clearTimeout(this.toastTimer);
+    this.setState({ toast: message });
+    this.toastTimer = setTimeout(() => this.setState({ toast: '' }), 2700);
+  };
+  profileAction = (op, payload) => {
+    if (!live) {
+      this.toast('Saved queue operations require the desktop host');
+      return;
+    }
+    this.setState({ profilePending: true, profileOp: op, profileTarget: payload.newName || payload.name });
+    post(op, payload);
+  };
+  noteAction = (op, payload) => {
+    if (live) {
+      this.setState({ notePending: true });
+      post(op, payload);
+      return;
+    }
+    this.setState((s) => {
+      let item = {
+          ...payload,
+          id: op === 'notesCreate' ? crypto.randomUUID().replace(/-/g, '') : payload.id,
+          updatedUtc: new Date().toISOString(),
+        },
+        notes =
+          op === 'notesDelete' ? s.notes.filter((n) => n.id !== payload.id) : [item, ...s.notes.filter((n) => n.id !== item.id)];
+      try {
+        localStorage.setItem('activity-preview-notes', JSON.stringify(notes));
+      } catch {}
+      return { notes, noteDraft: op === 'notesUpdate' ? item : emptyNote() };
+    });
+  };
+  setRotationOrder = (order) => {
+    const rotationOrder = cleanOrder(order);
+    this.setState({ rotationOrder });
+    try {
+      localStorage.setItem('activity-rotation-tools', JSON.stringify(rotationOrder));
+    } catch {}
+  };
+  toggleSidebar = () => {
+    this.setState((s) => {
+      const sidebarMini = !s.sidebarMini;
+      try {
+        localStorage.setItem('activity-sidebar-mini', JSON.stringify(sidebarMini));
+      } catch {}
+      return { sidebarMini };
+    });
+  };
+  go = (page) =>
+    this.setState({
+      page,
+      detailId: null,
+      confirmClear: false,
+      drag: null,
+      randomOpen: false,
+      appearance: false,
+      menu: null,
+      ...(page === 'Library' || page === 'Favorites' ? { pageIndex: 0, pageJump: '1', selected: [], randomPreview: null } : {}),
+    });
+  fav = (id) =>
+    live
+      ? post('favorite', { id })
+      : this.setState((s) => ({
+          favorites: s.favorites.includes(id) ? s.favorites.filter((x) => x !== id) : [...s.favorites, id],
+        }));
+  add = (id) => {
+    if (live) {
+      post('add', { id });
+      return;
+    }
+    if (this.state.queue.some((x) => x.id === id)) {
+      this.toast('Already in the preview queue');
+      return;
+    }
+    this.setState((s) => ({ queue: [...s.queue, { id, minutes: 120 }] }));
+    this.toast('Added to preview queue');
+  };
+  start = (id) => {
+    if (live) {
+      this.setState({ startPending: true });
+      post('start', { id });
+      return;
+    }
+    this.setState({ current: id, elapsed: 0, duration: 7200, running: true, paused: false, page: 'Overview', menu: null });
+    this.toast('Demo session started · No Discord connection');
+  };
+  next = () => {
+    if (live) {
+      post('next');
+      return;
+    }
+    const q = this.state.queue;
+    if (!q.length) return this.toast('Add a game to the queue first');
+    this.setState((s) => ({
+      current: q[0].id,
+      duration: q[0].minutes * 60,
+      elapsed: 0,
+      running: true,
+      paused: false,
+      queue: s.repeat ? [...q.slice(1), q[0]] : q.slice(1),
+    }));
+    this.toast('Preview switched to ' + game(q[0].id).name);
+  };
+  reorder = (from, to) => {
+    if (
+      !Number.isInteger(from) ||
+      from === to ||
+      from < 0 ||
+      to < 0 ||
+      from >= this.state.queue.length ||
+      to >= this.state.queue.length
+    )
+      return;
+    if (live) {
+      post('reorder', { from, to, revision: this.state.queueRevision });
+      return;
+    }
+    this.setState((s) => {
+      const q = s.queue.slice();
+      q.splice(to, 0, q.splice(from, 1)[0]);
+      return { queue: q, drag: null };
+    });
+  };
+  setMinutes = (index, v) =>
+    live
+      ? post('duration', { index, revision: this.state.queueRevision, minutes: Math.max(1, Math.min(1440, Number(v) || 1)) })
+      : this.setState((s) => ({
+          queue: s.queue.map((q, i) => (i === index ? { ...q, minutes: Math.max(1, Math.min(1440, Number(v) || 1)) } : q)),
+        }));
+  toggle = (k) =>
+    live
+      ? post('setting', { key: k, value: !this.state.settings[k] })
+      : this.setState((s) => ({ settings: { ...s.settings, [k]: !s.settings[k] } }));
+  header(title, sub, action) {
+    return (
+      <div className="page-header">
+        <div>
+          <h1>{title}</h1>
+          <p>{sub}</p>
+        </div>
+        {action}
+      </div>
+    );
+  }
+  queueRows(edit = false) {
+    const s = this.state;
+    const inputs = [
+      edit,
+      games,
+      s.queue,
+      s.queueSelected,
+      s.queueSearch,
+      s.activeQueueId,
+      s.queueFinished,
+      s.rotation,
+      s.drag,
+      s.paused,
+      edit ? 0 : s.elapsed,
+      edit ? 0 : s.duration,
+    ];
+    if (this.queueCache && inputs.every((value, i) => this.queueCache.inputs[i] === value)) return this.queueCache.node;
+    const node = this.renderQueueRows(edit);
+    this.queueCache = { inputs, node };
+    return node;
+  }
+  renderQueueRows(edit = false) {
+    let q = this.state.queue,
+      active = this.state.rotation ? q.findIndex((x) => x.id === this.state.activeQueueId) : -1;
+    if (edit && q.length && this.state.queueSearch && !q.some((x) => fuzzyScore(game(x.id), this.state.queueSearch)))
+      return (
+        <div className="empty">
+          <strong>No matching games in the queue</strong>
+          <Button onClick={() => this.setState({ queueSearch: '' })}>Clear search</Button>
+        </div>
+      );
+    return q.length ? (
+      <div className={'queue-list ' + (!edit ? 'overview-queue' : '')}>
+        {q.map((x, i) =>
+          edit && this.state.queueSearch && !fuzzyScore(game(x.id), this.state.queueSearch) ? null : (
+            <div
+              key={x.id}
+              className={
+                'queue-row ' +
+                (this.state.drag === i ? 'dragging ' : '') +
+                (i === active
+                  ? 'queue-current'
+                  : this.state.queueFinished || (active >= 0 && i < active)
+                    ? 'queue-completed'
+                    : '')
+              }
+              draggable={edit && (!live || !this.state.rotation || i > active)}
+              onDragStart={(e) => {
+                e.dataTransfer.setData('text/plain', String(i));
+                this.setState({ drag: i });
+              }}
+              onDragEnd={() => this.setState({ drag: null })}
+              onDragOver={(e) => e.preventDefault()}
+              onDrop={(e) => {
+                e.preventDefault();
+                if (!edit) return;
+                if (this.state.drag !== null && i > active && this.state.drag > active) this.reorder(this.state.drag, i);
+              }}
+            >
+              {edit ? (
+                <span className="grip" title="Drag to reorder">
+                  <Icon name="grip" size={16} />
+                </span>
+              ) : (
+                <span className="row-position">
+                  {i === active ? (
+                    <Icon name="pulse" size={17} />
+                  ) : i < active || this.state.queueFinished ? (
+                    <Icon name="check" size={14} />
+                  ) : (
+                    pad(i + 1)
+                  )}
+                </span>
+              )}
+              <Art id={x.id} />
+              {edit && (
+                <input
+                  type="checkbox"
+                  aria-label={'Select ' + game(x.id).name + ' in queue'}
+                  disabled={i <= active || !!x.locked}
+                  checked={this.state.queueSelected.includes(x.id)}
+                  onChange={() =>
+                    this.setState((v) => ({
+                      queueSelected: v.queueSelected.includes(x.id)
+                        ? v.queueSelected.filter((y) => y !== x.id)
+                        : [...v.queueSelected, x.id],
+                    }))
+                  }
+                />
+              )}
+              <div className="queue-label">
+                <strong>
+                  {game(x.id).name}
+                  {edit && i === active && <span className="current-mark">Current</span>}
+                </strong>
+                {edit ? (
+                  <div className="duration-field">
+                    <Minutes label={'Minutes for ' + game(x.id).name} value={x.minutes} onCommit={(v) => this.setMinutes(i, v)} />{' '}
+                    min{' '}
+                    <button
+                      type="button"
+                      className="duration-lock"
+                      aria-label={(x.locked ? 'Unlock ' : 'Lock ') + game(x.id).name + ' duration'}
+                      aria-pressed={!!x.locked}
+                      onClick={() =>
+                        live
+                          ? post('durationLock', { index: i, revision: this.state.queueRevision, value: !x.locked })
+                          : this.setState((s) => ({ queue: s.queue.map((v, j) => (i === j ? { ...v, locked: !v.locked } : v)) }))
+                      }
+                    >
+                      {x.locked ? 'Locked' : 'Lock'}
+                    </button>
+                  </div>
+                ) : (
+                  <span>
+                    {i === active
+                      ? this.state.paused
+                        ? 'Paused'
+                        : 'Running'
+                      : this.state.queueFinished || (active >= 0 && i < active)
+                        ? 'Completed'
+                        : i === active + 1
+                          ? 'Next'
+                          : 'Queued'}
+                    {x.locked ? ' · Locked' : ''}
+                  </span>
+                )}
+                {!edit && i === active && (
+                  <div className="queue-progress">
+                    <div className="progress">
+                      <div
+                        style={{
+                          width:
+                            (this.state.duration ? Math.min(100, (100 * this.state.elapsed) / this.state.duration) : 0) + '%',
+                        }}
+                      />
+                    </div>
+                    <span>
+                      {fmt(this.state.elapsed)} / {fmt(this.state.duration)}
+                    </span>
+                  </div>
+                )}
+              </div>
+              {edit ? (
+                <div className="queue-actions">
+                  {i > active + 1 && (
+                    <button
+                      className="icon-btn"
+                      aria-label={'Move ' + game(x.id).name + ' to next'}
+                      title="Play next"
+                      onClick={() => this.reorder(i, active + 1)}
+                    >
+                      <Icon name="pin" size={15} />
+                    </button>
+                  )}
+                  <button
+                    className="icon-btn"
+                    title="Move up"
+                    aria-label={'Move ' + game(x.id).name + ' up'}
+                    disabled={i === 0 || (live && this.state.rotation && i <= active + 1)}
+                    onClick={() => this.reorder(i, i - 1)}
+                  >
+                    <Icon name="up" size={15} />
+                  </button>
+                  <button
+                    className="icon-btn"
+                    title="Move down"
+                    aria-label={'Move ' + game(x.id).name + ' down'}
+                    disabled={i === q.length - 1 || (live && this.state.rotation && i <= active)}
+                    onClick={() => this.reorder(i, i + 1)}
+                  >
+                    <Icon name="down" size={15} />
+                  </button>
+                  <button
+                    className="icon-btn"
+                    title="Remove"
+                    aria-label={'Remove ' + game(x.id).name}
+                    onClick={() =>
+                      live
+                        ? post('remove', { index: i, revision: this.state.queueRevision })
+                        : this.setState((s) => ({ queue: s.queue.filter((_, j) => j !== i) }))
+                    }
+                  >
+                    <Icon name="close" size={16} />
+                  </button>
+                </div>
+              ) : (
+                <span className="queue-index">{span(x.minutes * 60)}</span>
+              )}
+            </div>
+          ),
+        )}
+      </div>
+    ) : (
+      <div className="empty">
+        <Icon name="repeat" size={28} />
+        <strong>Nothing queued</strong>
+        <span>Add a title from your library.</span>
+        <Button icon="plus" onClick={() => this.go('Library')}>
+          Browse library
+        </Button>
+      </div>
+    );
+  }
+  overview() {
+    const s = this.state,
+      { total, rest } = rotationTime(s);
+    return (
+      <Fragment>
+        {this.header(
+          'Overview',
+          new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }),
+          <div className="page-tools">
+            <Button
+              icon="sliders"
+              aria-pressed={s.editDashboard}
+              onClick={() => this.setState({ editDashboard: !s.editDashboard })}
+            >
+              {s.editDashboard ? 'Done' : 'Customize dashboard'}
+            </Button>
+            <Button icon="plus" kind="primary" onClick={() => this.go('Library')}>
+              Browse games
+            </Button>
+          </div>,
+        )}
+        {live && s.realGame && (
+          <div className="real-banner">
+            {games.find((g) => g.name === s.realGame) ? (
+              <Art id={games.find((g) => g.name === s.realGame).id} />
+            ) : (
+              <Icon name="game" />
+            )}
+            <div>
+              <strong>Real game detected: {s.realGame}</strong>
+              <span>
+                {s.manualPaused
+                  ? 'Manually paused. Resume when ready.'
+                  : s.paused
+                    ? 'Paused while the game is running.'
+                    : s.settings.real
+                      ? 'Monitoring active; pause will apply on the next tick.'
+                      : 'Automatic pause is disabled.'}
+              </span>
+            </div>
+            <Button onClick={() => this.go('Settings')}>Diagnostics</Button>
+          </div>
+        )}
+        <Dashboard
+          edit={s.editDashboard}
+          widgets={{
+            activity: <SessionHero app={this} game={game} />,
+            queue: (
+              <section className="panel upcoming">
+                <div className="panel-heading">
+                  <div>
+                    <h2>Rotation queue</h2>
+                    <p>
+                      {s.rotation
+                        ? 'Game ' + (s.queue.findIndex((x) => x.id === s.activeQueueId) + 1) + ' of ' + s.queue.length
+                        : s.queue.length + ' in queue'}{' '}
+                      <span className="mid-dot">·</span> {span(s.rotation ? rest : total)} {s.rotation ? 'left' : ''}{' '}
+                      {s.repeat && <Icon name="repeat" size={13} />}
+                    </p>
+                  </div>
+                  <Button icon="plus" onClick={() => this.go('Library')}>
+                    Add game
+                  </Button>
+                </div>
+                {this.queueRows()}
+                <div className="queue-footer">
+                  <label className="small muted">
+                    <input
+                      type="checkbox"
+                      checked={this.state.queueFollow}
+                      onChange={(e) => {
+                        const enabled = e.target.checked;
+                        this.setState({ queueFollow: enabled });
+                        try {
+                          localStorage.setItem('activity-queue-follow', JSON.stringify({ enabled }));
+                        } catch {}
+                      }}
+                    />{' '}
+                    Follow active game
+                  </label>
+                  <button className="text-button queue-link" onClick={() => this.go('Rotation')}>
+                    Manage rotation <Icon name="arrow" size={15} />
+                  </button>
+                </div>
+              </section>
+            ),
+            stats: <Weekly app={this} />,
+            quickPlay: <QuickPlay app={this} game={game} />,
+            recent: (
+              <section className="panel recent">
+                <div className="panel-heading">
+                  <h2>Recent sessions</h2>
+                  <button className="text-button" onClick={() => this.go('History')}>
+                    View history <Icon name="arrow" size={15} />
+                  </button>
+                </div>
+                <div className="recent-list">
+                  {live ? (
+                    s.records.slice(0, 3).map((r, i) => (
+                      <div className="recent-row" key={i}>
+                        <Art id={r.id} />
+                        <div>
+                          <strong>{r.name}</strong>
+                          <span>{r.start}</span>
+                        </div>
+                        <b>{r.hours == null ? '—' : r.hours.toFixed(1) + ' h'}</b>
+                        <span className="small muted">{r.result}</span>
+                      </div>
+                    ))
+                  ) : (
+                    <span className="muted">No local records in preview.</span>
+                  )}
+                </div>
+                <p className="footnote">Local records only, not verified gameplay.</p>
+              </section>
+            ),
+            resources: (
+              <ResourcePanel
+                sample={s.resourceSample}
+                history={s.resourceHistory}
+                live={live}
+                onDetails={() => this.go('Resources')}
+                extended={s.extendedSensors}
+                onExtended={(value) => (live ? post('extendedSensors', { value }) : this.setState({ extendedSensors: value }))}
+              />
+            ),
+            cpu: (
+              <ResourcePanel
+                metric="cpu"
+                sample={s.resourceSample}
+                history={s.resourceHistory}
+                live={live}
+                extended={s.extendedSensors}
+                onExtended={(value) => (live ? post('extendedSensors', { value }) : this.setState({ extendedSensors: value }))}
+              />
+            ),
+            ram: <ResourcePanel metric="ram" sample={s.resourceSample} history={s.resourceHistory} live={live} />,
+            gpu: <ResourcePanel metric="gpu" sample={s.resourceSample} history={s.resourceHistory} live={live} />,
+            vram: <ResourcePanel metric="vram" sample={s.resourceSample} history={s.resourceHistory} live={live} />,
+            temperature: <ResourcePanel metric="gpuTemp" sample={s.resourceSample} history={s.resourceHistory} live={live} />,
+            power: <ResourcePanel metric="gpuPower" sample={s.resourceSample} history={s.resourceHistory} live={live} />,
+            app: <ResourcePanel metric="appMemory" sample={s.resourceSample} history={s.resourceHistory} live={live} />,
+          }}
+        />
+      </Fragment>
+    );
+  }
+  selectGame = (id) =>
+    this.setState((s) => ({ selected: s.selected.includes(id) ? s.selected.filter((x) => x !== id) : [...s.selected, id] }));
+  unique(list) {
+    const seen = new Set();
+    return list.filter((g) => {
+      const key = g.appId || g.id;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  }
+  filtered(favorite = false) {
+    const s = this.state,
+      needle = normalize(s.search),
+      key = JSON.stringify([
+        favorite,
+        needle,
+        s.filter,
+        s.hideFailed,
+        s.genreFilter,
+        s.yearFilter,
+        s.sortOrder,
+        s.favorites,
+        s.gameType,
+        s.hideQueued,
+        s.hideQueued ? s.queueRevision : 0,
+      ]);
+    if (
+      this.filteredCache &&
+      this.filteredCache.games === games &&
+      this.filteredCache.key === key &&
+      this.filteredCache.records === s.records &&
+      (!s.hideQueued || this.filteredCache.queue === s.queue)
+    )
+      return this.filteredCache.list;
+    const score = (g) => fuzzyScore(g, needle);
+    const favorites = new Set(s.favorites),
+      used = new Set(s.queue.map((x) => this.appId(x.id)));
+    const recent = new Map();
+    for (const r of s.records) {
+      const key = r.appId || r.id;
+      if (!recent.has(key)) recent.set(key, recent.size);
+    }
+    let list = games.filter(
+      (g) =>
+        (!favorite || favorites.has(g.id)) &&
+        (!needle || score(g) > 0) &&
+        (s.filter === 'All games' || (s.filter === 'Favorites' && favorites.has(g.id)) || s.filter === g.status) &&
+        (s.gameType === 'All games' ||
+          (s.gameType === 'Free to play' && g.free) ||
+          (s.gameType === 'Single-player' && g.single) ||
+          (s.gameType === 'Multiplayer' && g.multi) ||
+          (s.gameType === 'Installed (Steam)' && g.installed) ||
+          (s.gameType === 'No sessions yet' && !recent.has(g.appId || g.id))) &&
+        (!s.hideQueued || !used.has(g.appId || g.id)) &&
+        (!s.hideFailed || g.status !== 'Failed') &&
+        (s.genreFilter === 'All genres' ||
+          (s.genreFilter === 'Uncategorized' && !g.genre) ||
+          (g.genre || '').split(' · ').includes(s.genreFilter)) &&
+        (!s.yearFilter || String(g.year) === s.yearFilter),
+    );
+    if (s.sortOrder === 'Recent sessions')
+      list = list
+        .filter((g) => recent.has(g.appId || g.id))
+        .sort((a, b) => recent.get(a.appId || a.id) - recent.get(b.appId || b.id));
+    else if (s.sortOrder === 'Popular (Steam)') list = list.filter((g) => g.rank > 0).sort((a, b) => a.rank - b.rank);
+    else if (s.sortOrder === 'Trending (Steam)')
+      list = list.filter((g) => g.rank > 0 && g.trend > 0).sort((a, b) => b.trend - a.trend || a.rank - b.rank);
+    else if (s.sortOrder === 'Top sellers (Steam)') list = list.filter((g) => g.seller > 0).sort((a, b) => a.seller - b.seller);
+    else if (s.sortOrder === 'Critic score')
+      list = list.filter((g) => g.critic > 0).sort((a, b) => b.critic - a.critic || a.name.localeCompare(b.name));
+    else if (s.sortOrder === 'Newest')
+      list = list.filter((g) => g.year > 0).sort((a, b) => b.year - a.year || a.name.localeCompare(b.name));
+    else list.sort((a, b) => (needle ? score(b) - score(a) : 0) || a.name.localeCompare(b.name));
+    this.filteredCache = { games, key, list, records: s.records, queue: s.queue };
+    return list;
+  }
+  bulkAdd(ids, minutes) {
+    if (!ids.length) return this.toast('No titles selected');
+    if (ids.length > 1000) return this.toast('Select at most 1000 titles at a time.');
+    if (live) {
+      this.setState({ queuePending: true });
+      post('addMany', { ids, minutes });
+      return;
+    } else
+      this.setState((s) => {
+        const taken = new Set(s.queue.map((x) => game(x.id).appId || x.id));
+        return {
+          queue: [
+            ...s.queue,
+            ...this.unique(ids.map(game))
+              .filter((g) => !taken.has(g.appId || g.id))
+              .map((g) => ({ id: g.id, minutes })),
+          ],
+        };
+      });
+    this.setState({ selected: [], randomOpen: false, randomPreview: null });
+  }
+  randomize(list) {
+    const used = new Set(this.state.queue.map((x) => game(x.id).appId || x.id));
+    const pool = this.unique(list).filter((g) => !used.has(g.appId || g.id));
+    const n = Math.max(1, Math.min(1000, Math.floor(Number(this.state.randomCount) || 1)));
+    for (let i = pool.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [pool[i], pool[j]] = [pool[j], pool[i]];
+    }
+    this.setState({ randomPreview: pool.slice(0, n).map((g) => g.id) });
+  }
+  uniqueCount(list) {
+    if (this.lastList !== list) {
+      this.lastList = list;
+      this.titleCount = this.unique(list).length.toLocaleString();
+    }
+    return this.titleCount;
+  }
+  library(favorite = false) {
+    const s = this.state,
+      list = this.filtered(favorite),
+      genres = this.genres || [...new Set(games.flatMap((g) => (g.genre || '').split(' · ').filter(Boolean)))].sort(),
+      maxPage = Math.max(1, Math.ceil(list.length / s.pageSize)),
+      page = Math.max(0, Math.min(maxPage - 1, s.pageIndex)),
+      pageList = list.slice(page * s.pageSize, (page + 1) * s.pageSize),
+      changePage = (n) =>
+        this.setState({
+          pageIndex: Math.max(0, Math.min(maxPage - 1, n)),
+          pageJump: String(Math.max(1, Math.min(maxPage, n + 1))),
+        }),
+      reset = () =>
+        this.setState({
+          search: '',
+          gameType: 'All games',
+          hideQueued: false,
+          filter: 'All games',
+          genreFilter: 'All genres',
+          yearFilter: '',
+          hideFailed: false,
+          sortOrder: 'Name A–Z',
+          pageIndex: 0,
+        });
+    return (
+      <Fragment>
+        {this.header(
+          favorite ? 'Favorites' : 'Library',
+          this.uniqueCount(list) + ' titles · ' + list.length.toLocaleString() + ' game rules',
+          <div className="page-tools">
+            {live && (
+              <Button icon="disk" aria-expanded={s.steamOpen} onClick={() => this.setState({ steamOpen: !s.steamOpen })}>
+                Steam tools
+              </Button>
+            )}
+            <Button icon="refresh" onClick={() => (live ? post('refresh') : this.toast('Sample catalogue only'))}>
+              Refresh library
+            </Button>
+          </div>,
+        )}
+        <div className="library-toolbar">
+          <div className="search-box">
+            <Icon name="search" />
+            <input
+              id="game-search"
+              aria-label="Search games"
+              placeholder="Search titles, genres, publisher or paths"
+              value={s.search}
+              onChange={(e) => this.setState({ search: e.target.value, pageIndex: 0 })}
+            />
+            {s.search && (
+              <button className="icon-btn" aria-label="Clear search" onClick={() => this.setState({ search: '', pageIndex: 0 })}>
+                <Icon name="close" size={14} />
+              </button>
+            )}
+          </div>
+          <Button icon="sliders" aria-expanded={s.filtersOpen} onClick={() => this.setState({ filtersOpen: !s.filtersOpen })}>
+            Filters
+            {[
+              s.genreFilter !== 'All genres',
+              s.gameType !== 'All games',
+              !!s.yearFilter,
+              s.hideQueued,
+              s.hideFailed,
+              s.sortOrder !== 'Name A–Z',
+            ].filter(Boolean).length
+              ? ' · On'
+              : ''}
+          </Button>
+          <Button
+            icon="shuffle"
+            aria-expanded={s.randomOpen}
+            onClick={() => this.setState({ randomOpen: !s.randomOpen, randomPreview: null, randomMinutes: s.defaultMinutes })}
+          >
+            Random selection
+          </Button>
+          <div className="segmented">
+            {['Grid', 'List'].map((v) => (
+              <button
+                title={v + ' view'}
+                aria-label={v + ' view'}
+                key={v}
+                className={s.view === v ? 'selected' : ''}
+                onClick={() => this.setState({ view: v })}
+              >
+                <Icon name={v.toLowerCase()} size={17} />
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="filter-row">
+          <div className="filters">
+            {['All games', ...(favorite ? [] : ['Favorites']), 'Confirmed', 'Untested', 'Failed'].map((f) => (
+              <button
+                className={
+                  'filter ' + (s.filter === f || (favorite && f === 'All games' && s.filter === 'Favorites') ? 'selected' : '')
+                }
+                key={f}
+                onClick={() => this.setState({ filter: f, hideFailed: f === 'Failed' ? false : s.hideFailed, pageIndex: 0 })}
+              >
+                {favorite && f === 'All games' ? 'All favorites' : f}
+              </button>
+            ))}
+          </div>
+          <div className="selection-actions">
+            <button
+              className="text-button"
+              onClick={() => this.setState({ selected: [...new Set([...s.selected, ...pageList.map((g) => g.id)])] })}
+            >
+              Select page
+            </button>
+            <button
+              className="text-button"
+              onClick={() => {
+                const ids = this.unique(list).map((g) => g.id);
+                if (ids.length > 1000) return this.toast('Narrow filters to 1000 titles or fewer.');
+                this.setState({ selected: ids });
+              }}
+            >
+              Select filtered
+            </button>
+          </div>
+        </div>
+        {s.selected.length > 0 && (
+          <div className="bulk-strip">
+            <strong>{s.selected.length} selected</strong>
+            <Button
+              disabled={s.queuePending}
+              kind="primary"
+              icon="plus"
+              onClick={() => this.bulkAdd(s.selected, s.defaultMinutes)}
+            >
+              Add selected ({s.selected.length})
+            </Button>
+            <Button onClick={() => this.setState({ selected: [] })}>Deselect</Button>
+          </div>
+        )}
+        {s.filtersOpen && (
+          <section className="panel filter-sheet">
+            <div className="discover-tools">
+              <label>
+                Genre{' '}
+                <select
+                  aria-label="Genre"
+                  value={s.genreFilter}
+                  onChange={(e) => this.setState({ genreFilter: e.target.value, pageIndex: 0 })}
+                >
+                  {['All genres', 'Uncategorized', ...genres].map((g) => (
+                    <option key={g}>{g}</option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Sort{' '}
+                <select
+                  aria-label="Sort games"
+                  value={s.sortOrder}
+                  onChange={(e) => this.setState({ sortOrder: e.target.value, pageIndex: 0 })}
+                >
+                  {[
+                    'Name A–Z',
+                    'Recent sessions',
+                    'Popular (Steam)',
+                    'Trending (Steam)',
+                    'Top sellers (Steam)',
+                    'Critic score',
+                    'Newest',
+                  ].map((g) => (
+                    <option key={g}>{g}</option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Type{' '}
+                <select aria-label="Game type" value={s.gameType} onChange={(e) => this.setState({ gameType: e.target.value })}>
+                  {['All games', ...types].map((g) => (
+                    <option key={g}>{g}</option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Year{' '}
+                <input
+                  aria-label="Release year"
+                  placeholder="Any"
+                  type="number"
+                  min="1970"
+                  max="2100"
+                  value={s.yearFilter}
+                  onChange={(e) => this.setState({ yearFilter: e.target.value, pageIndex: 0 })}
+                />
+              </label>
+              <label className="inline-check">
+                <input
+                  type="checkbox"
+                  checked={s.hideFailed}
+                  onChange={(e) => this.setState({ hideFailed: e.target.checked, pageIndex: 0 })}
+                />{' '}
+                Hide failed
+              </label>
+              <label className="inline-check">
+                <input type="checkbox" checked={s.hideQueued} onChange={(e) => this.setState({ hideQueued: e.target.checked })} />
+                Hide queued
+              </label>
+              <Button onClick={reset}>Reset</Button>
+            </div>
+            <SavedViews app={this} />
+          </section>
+        )}
+        {live && (s.steamOpen || s.metadataBusy) && (
+          <div className="metadata-note">
+            <span>{s.metadataStatus || 'Metadata not refreshed'} · Steam only; unknown titles remain uncategorized.</span>
+            <Button disabled={s.metadataBusy} onClick={() => post('metadata')}>
+              Load next metadata batch
+            </Button>
+            <Button disabled={s.metadataBusy} onClick={() => post('indexMetadata')}>
+              Index Steam metadata
+            </Button>
+            {s.metadataBusy && <Button onClick={() => post('stopMetadata')}>Stop indexing</Button>}
+            <Button onClick={() => post('charts')}>Refresh charts</Button>
+            <Button onClick={() => post('installed')}>Scan Steam library</Button>
+          </div>
+        )}
+        {s.randomOpen && (
+          <section className="panel random-panel">
+            <div className="panel-heading">
+              <h2>Random selection</h2>
+              <Button onClick={() => this.setState({ randomOpen: false, randomPreview: null })}>Close</Button>
+            </div>
+            <p className="section-copy">
+              Choose from the current filtered results, excluding titles already queued. No duplicate titles.
+            </p>
+            <div className="discover-tools">
+              <label>
+                Games{' '}
+                <input
+                  aria-label="Random game count"
+                  type="number"
+                  min="1"
+                  max="1000"
+                  value={s.randomCount}
+                  onChange={(e) => this.setState({ randomCount: e.target.value, randomPreview: null })}
+                />
+              </label>
+              <label>
+                Minutes each{' '}
+                <input
+                  aria-label="Random game duration"
+                  type="number"
+                  min="1"
+                  max="1440"
+                  value={s.randomMinutes}
+                  onChange={(e) => this.setState({ randomMinutes: e.target.value })}
+                />
+              </label>
+              <Button
+                disabled={!Number.isInteger(+s.randomCount) || +s.randomCount < 1 || +s.randomCount > 1000}
+                onClick={() => this.randomize(list)}
+              >
+                Preview selection
+              </Button>
+              <Button
+                kind="primary"
+                disabled={
+                  s.queuePending ||
+                  !s.randomPreview?.length ||
+                  !Number.isInteger(+s.randomMinutes) ||
+                  +s.randomMinutes < 1 ||
+                  +s.randomMinutes > 1440
+                }
+                onClick={() =>
+                  this.bulkAdd(s.randomPreview, Math.max(1, Math.min(1440, Math.floor(Number(s.randomMinutes) || 1))))
+                }
+              >
+                Add {s.randomPreview?.length || 0} games
+              </Button>
+            </div>
+            {s.randomPreview && (
+              <div className="random-results">
+                {s.randomPreview.length
+                  ? s.randomPreview.map((id) => (
+                      <div key={id}>
+                        {game(id).name}
+                        <button
+                          aria-label={'Exclude ' + game(id).name}
+                          className="icon-btn"
+                          onClick={() => this.setState((v) => ({ randomPreview: v.randomPreview.filter((x) => x !== id) }))}
+                        >
+                          <Icon name="close" size={14} />
+                        </button>
+                      </div>
+                    ))
+                  : 'No eligible games in this pool.'}
+              </div>
+            )}
+          </section>
+        )}
+        <GameTiles app={this} items={pageList} />
+        {!list.length && (
+          <div className="panel empty">
+            <Icon name="search" size={30} />
+            <strong>No matching titles</strong>
+            <span>Try changing your filters or loading Steam metadata.</span>
+            <Button onClick={reset}>Reset filters</Button>
+          </div>
+        )}
+        <div className="pagination-bar">
+          <span className="small muted">
+            {list.length ? page * s.pageSize + 1 + '–' + Math.min((page + 1) * s.pageSize, list.length) : '0'} of {list.length}
+          </span>
+          <label>
+            Per page{' '}
+            <select
+              aria-label="Games per page"
+              value={s.pageSize}
+              onChange={(e) => this.setState({ pageSize: +e.target.value, pageIndex: 0, pageJump: '1' })}
+            >
+              {[12, 24, 48, 72, 96, 120, 240].map((n) => (
+                <option key={n}>{n}</option>
+              ))}
+            </select>
+          </label>
+          <Button disabled={page === 0} onClick={() => changePage(0)}>
+            First
+          </Button>
+          <Button disabled={page === 0} onClick={() => changePage(page - 1)}>
+            Previous
+          </Button>
+          <span className="small">
+            Page {page + 1} of {maxPage}
+          </span>
+          <Button disabled={page >= maxPage - 1} onClick={() => changePage(page + 1)}>
+            Next page
+          </Button>
+          <Button disabled={page >= maxPage - 1} onClick={() => changePage(maxPage - 1)}>
+            Last
+          </Button>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              changePage((Math.floor(Number(s.pageJump)) || 1) - 1);
+            }}
+          >
+            <label>
+              Go to{' '}
+              <input
+                aria-label="Go to page"
+                type="number"
+                min="1"
+                max={maxPage}
+                value={s.pageJump}
+                onChange={(e) => this.setState({ pageJump: e.target.value })}
+              />
+            </label>
+            <button className="btn">Go</button>
+          </form>
+        </div>
+        <p className="footnote">
+          {live
+            ? 'Compatibility is user-confirmed. Popular = Steam chart rank; trending = improved rank versus previous week. Chart coverage is not universal.'
+            : 'Sample catalogue only.'}
+        </p>
+      </Fragment>
+    );
+  }
+
+  randomBounds() {
+    const s = this.state,
+      min = Number((s.randomDraft || {}).min ?? s.randomMin),
+      max = Number((s.randomDraft || {}).max ?? s.randomMax);
+    if (!Number.isInteger(min) || !Number.isInteger(max) || min < 1 || max > 1440 || min > max) {
+      this.toast('Enter a valid duration range (1–1440 minutes).');
+      return null;
+    }
+    return { min, max };
+  }
+  randomConfig(enabled, reroll) {
+    const b = this.randomBounds();
+    if (!b) return;
+    if (live) post('randomConfig', { ...b, enabled, reroll });
+    else this.setState({ randomDurations: enabled, rerollDurations: reroll, randomMin: b.min, randomMax: b.max });
+    this.setState({ randomDraft: null });
+  }
+  randomDurations(ids) {
+    const b = this.randomBounds();
+    if (!b) return;
+    if (live) post('randomDurations', { ...b, ids });
+    else
+      this.setState((s) => ({
+        queue: s.queue.map((x) =>
+          !x.locked && (!ids.length || ids.includes(x.id))
+            ? { ...x, minutes: b.min + Math.floor(Math.random() * (b.max - b.min + 1)) }
+            : x,
+        ),
+      }));
+  }
+  rotation() {
+    const s = this.state,
+      active = rotationTime(s).current;
+    const available = s.queue
+      .slice(active + 1)
+      .filter((x) => !x.locked && (!s.queueSearch || fuzzyScore(game(x.id), s.queueSearch)))
+      .map((x) => x.id);
+    return (
+      <Fragment>
+        {this.header(
+          'Rotation',
+          'Set timing, reorder upcoming games and save your favorite lineups.',
+          <Button icon="plus" kind="primary" onClick={() => this.go('Library')}>
+            Add games
+          </Button>,
+        )}
+        <div className="two-col rotation-layout">
+          <section className="panel queue-editor">
+            <div className="panel-heading">
+              <h2>Rotation queue</h2>
+              <span className="muted small">{this.state.queue.length} titles</span>
+            </div>
+            <Budget app={this} game={game} />
+            <div className="section-actions">
+              {s.rotation ? (
+                <Button icon="pulse" onClick={() => this.go('Overview')}>
+                  View session
+                </Button>
+              ) : (
+                <Button
+                  icon="play"
+                  kind="primary"
+                  disabled={s.queue.length < 2 || (live && (s.running || s.startPending || s.cleanupBlocked))}
+                  onClick={this.rotate}
+                >
+                  {live ? 'Start rotation' : 'Preview rotation'}
+                </Button>
+              )}
+              <Button
+                icon="shuffle"
+                disabled={s.queue.length - active - 1 < 2}
+                onClick={() => (live ? post('shuffle') : this.setState((v) => ({ queue: v.queue.slice().reverse() })))}
+              >
+                Shuffle upcoming
+              </Button>
+              <Button disabled={!s.canUndo} onClick={() => post('undo')}>
+                Undo
+              </Button>
+              <button
+                className="icon-btn"
+                title="Clear queue"
+                aria-label="Clear queue"
+                disabled={!s.queue.length}
+                onClick={() => this.setState({ confirmClear: true })}
+              >
+                <Icon name="trash" />
+              </button>
+            </div>
+            {s.confirmClear && (
+              <div role="alert" className="profile-confirm">
+                <p>{s.rotation ? 'Remove all other games and finish after this one?' : 'Remove all games from the queue?'}</p>
+                <div className="profile-actions">
+                  <Button
+                    kind="danger"
+                    onClick={() => {
+                      if (live) post('clear', { revision: s.queueRevision });
+                      this.setState({ confirmClear: false, ...(!live ? { queue: [] } : {}) });
+                    }}
+                  >
+                    Confirm clear
+                  </Button>
+                  <Button onClick={() => this.setState({ confirmClear: false })}>Cancel</Button>
+                </div>
+              </div>
+            )}
+            {s.queue.length === 1 && !s.running && (
+              <p className="section-copy">Add another game to rotate, or start a solo session from Overview.</p>
+            )}
+            <div className="discover-tools">
+              <input
+                aria-label="Search queue"
+                placeholder="Search queue"
+                value={this.state.queueSearch}
+                onChange={(e) => this.setState({ queueSearch: e.target.value })}
+              />
+              <Button disabled={!available.length} onClick={() => this.setState({ queueSelected: available })}>
+                {s.queueSearch ? 'Select matches' : 'Select all'}
+              </Button>
+              {!!s.queueSelected.length && <Button onClick={() => this.setState({ queueSelected: [] })}>Deselect</Button>}
+            </div>
+            {!!s.queueSelected.length && (
+              <div className="discover-tools">
+                <label>
+                  Minutes{' '}
+                  <input
+                    aria-label="Bulk minutes"
+                    type="number"
+                    min="1"
+                    max="1440"
+                    value={this.state.bulkMinutes}
+                    onChange={(e) => this.setState({ bulkMinutes: e.target.value })}
+                  />
+                </label>
+                <Button
+                  disabled={!Number.isInteger(+s.bulkMinutes) || +s.bulkMinutes < 1 || +s.bulkMinutes > 1440}
+                  onClick={() => {
+                    let ids = this.state.queueSelected,
+                      minutes = Math.max(1, Math.min(1440, Math.floor(Number(this.state.bulkMinutes) || 1)));
+                    if (live) post('bulkDuration', { ids, minutes });
+                    else this.setState((v) => ({ queue: v.queue.map((x) => (ids.includes(x.id) ? { ...x, minutes } : x)) }));
+                    this.setState({ queueSelected: [] });
+                  }}
+                >
+                  Set duration ({this.state.queueSelected.length})
+                </Button>
+              </div>
+            )}
+            {this.queueRows(true)}
+          </section>
+          <RotationSide
+            order={this.state.rotationOrder}
+            onOrder={this.setRotationOrder}
+            panels={{
+              preferences: (
+                <Fragment>
+                  <div className="setting-row">
+                    <div>
+                      <strong>Repeat queue</strong>
+                      <span>Return to the first title after the last.</span>
+                    </div>
+                    <button
+                      role="switch"
+                      aria-label="Repeat queue"
+                      aria-checked={this.state.repeat}
+                      className={'switch ' + (this.state.repeat ? 'on' : '')}
+                      onClick={() =>
+                        live ? post('repeat', { value: !this.state.repeat }) : this.setState((s) => ({ repeat: !s.repeat }))
+                      }
+                    />
+                  </div>
+                  <div className="setting-row">
+                    <div>
+                      <strong>Default duration</strong>
+                      <span>Applies to games using the default. Locks keep their current time.</span>
+                    </div>
+                    <span>
+                      <Minutes
+                        label="Default duration"
+                        value={s.defaultMinutes}
+                        onCommit={(minutes) => (live ? post('default', { minutes }) : this.setState({ defaultMinutes: minutes }))}
+                      />{' '}
+                      min
+                    </span>
+                  </div>
+                </Fragment>
+              ),
+              random: (
+                <Fragment>
+                  <p className="section-copy">Only unlocked upcoming games are randomized.</p>
+                  <div className="discover-tools">
+                    <label>
+                      Min{' '}
+                      <input
+                        aria-label="Random minimum minutes"
+                        type="number"
+                        min="1"
+                        max="1440"
+                        value={(this.state.randomDraft || {}).min ?? this.state.randomMin}
+                        onChange={(e) => this.setState((v) => ({ randomDraft: { ...v.randomDraft, min: e.target.value } }))}
+                      />
+                    </label>
+                    <label>
+                      Max{' '}
+                      <input
+                        aria-label="Random maximum minutes"
+                        type="number"
+                        min="1"
+                        max="1440"
+                        value={(this.state.randomDraft || {}).max ?? this.state.randomMax}
+                        onChange={(e) => this.setState((v) => ({ randomDraft: { ...v.randomDraft, max: e.target.value } }))}
+                      />
+                    </label>
+                  </div>
+                  <div className="setting-row">
+                    <div>
+                      <strong>Randomize on rotation start</strong>
+                      <span>Assign each unlocked title a random duration.</span>
+                    </div>
+                    <button
+                      role="switch"
+                      aria-label="Randomize on rotation start"
+                      aria-checked={this.state.randomDurations}
+                      className={'switch ' + (this.state.randomDurations ? 'on' : '')}
+                      onClick={() => this.randomConfig(!this.state.randomDurations, this.state.rerollDurations)}
+                    />
+                  </div>
+                  <div className="setting-row">
+                    <div>
+                      <strong>Reroll each repeat cycle</strong>
+                      <span>Refresh unlocked durations at the start of a new cycle.</span>
+                    </div>
+                    <button
+                      role="switch"
+                      aria-label="Reroll each repeat cycle"
+                      aria-checked={this.state.rerollDurations}
+                      className={'switch ' + (this.state.rerollDurations ? 'on' : '')}
+                      onClick={() => this.randomConfig(this.state.randomDurations, !this.state.rerollDurations)}
+                    />
+                  </div>
+                  <div className="discover-tools">
+                    <Button onClick={() => this.randomConfig(this.state.randomDurations, this.state.rerollDurations)}>
+                      Save range
+                    </Button>
+                    <Button onClick={() => this.randomDurations([])}>Randomize all</Button>
+                    <Button
+                      disabled={!this.state.queueSelected.length}
+                      onClick={() => this.randomDurations(this.state.queueSelected)}
+                    >
+                      Randomize selected
+                    </Button>
+                  </div>
+                </Fragment>
+              ),
+              profiles: (
+                <SavedQueues state={this.state} onChange={(value) => this.setState(value)} onAction={this.profileAction} />
+              ),
+              help: (
+                <div className="callout">
+                  <Icon name="info" />
+                  <span>
+                    {live
+                      ? 'Queue edits preserve the current timer. Clearing keeps the active game. Removing it requires confirmation and stops rotation. Stop first to replace the queue with a profile.'
+                      : 'Preview controls only change local sample state.'}
+                  </span>
+                </div>
+              ),
+            }}
+          />
+        </div>
+      </Fragment>
+    );
+  }
+  history() {
+    return <History app={this} />;
+  }
+  settings() {
+    let groups = [
+      [
+        'Application',
+        [
+          ['tray', 'Minimize to system tray', 'Keep the workspace available in the notification area.'],
+          ...(!live ? [['history', 'Keep local history', 'Store session records locally.']] : []),
+        ],
+      ],
+      [
+        'Monitoring',
+        [
+          ['discord', 'Discord monitoring', 'Monitor whether the desktop client is running.'],
+          ['real', 'Real-game monitoring', 'Observe genuine game sessions.'],
+          ['recovery', 'Automatic recovery', 'Handle unexpected worker termination.'],
+        ],
+      ],
+      ...(!live ? [['Data & appearance', [['art', 'Cache artwork', 'Keep artwork available offline.']]]] : []),
+    ];
+    return (
+      <Fragment>
+        {this.header('Settings', 'Manage application preferences and local data.')}
+        <div className="settings-grid">
+          {groups.map(([title, rows]) => (
+            <section className="panel" key={title}>
+              <h2>{title}</h2>
+              {rows.map(([key, label, desc]) => (
+                <div className="setting-row" key={key}>
+                  <div>
+                    <strong>{label}</strong>
+                    <span>{desc}</span>
+                  </div>
+                  <button
+                    role="switch"
+                    aria-label={label}
+                    aria-checked={this.state.settings[key]}
+                    className={'switch ' + (this.state.settings[key] ? 'on' : '')}
+                    onClick={() => this.toggle(key)}
+                  />
+                </div>
+              ))}
+            </section>
+          ))}
+          {live && (
+            <section className="panel">
+              <h2>Real-game diagnostics</h2>
+              <p className="section-copy">
+                {this.state.monitorKnown ? this.state.realGame || 'No confirmed game detected' : 'Monitoring status unknown'}
+              </p>
+              <p className="section-copy">
+                {this.state.monitorDetail || 'Waiting for scan'} · {this.state.lastMonitor || '—'}
+              </p>
+              {this.state.realGamePid > 0 && (
+                <p className="section-copy monitor-path">
+                  PID {this.state.realGamePid} · {this.state.realGamePath}
+                </p>
+              )}
+              <Button icon="refresh" onClick={() => post('scan')}>
+                Scan now
+              </Button>
+            </section>
+          )}
+          {live && (
+            <section className="panel">
+              <h2>Software updates</h2>
+              <p className="section-copy">
+                Check the private repository for approved updates. The local updater builds and validates them before activation.
+              </p>
+              <div className="discover-tools">
+                <label>
+                  Release channel{' '}
+                  <select
+                    aria-label="Release channel"
+                    value={this.state.updateChannel}
+                    onChange={(e) => {
+                      const updateChannel = e.target.value;
+                      this.setState({ updateChannel });
+                      try {
+                        localStorage.setItem('activity-update-channel', JSON.stringify(updateChannel));
+                      } catch {}
+                    }}
+                  >
+                    <option value="stable">Stable</option>
+                    <option value="beta">Beta</option>
+                    <option value="development">Development</option>
+                  </select>
+                </label>
+                <Button icon="refresh" onClick={() => post('checkUpdates', { channel: this.state.updateChannel })}>
+                  Check for updates
+                </Button>
+              </div>
+              <p className="footnote">
+                Only approved releases are offered. Switching channels never automatically downgrades the installed version.
+              </p>
+            </section>
+          )}
+          <section className="panel">
+            <h2>Appearance</h2>
+            <p className="section-copy">Change the theme, color, text size and spacing.</p>
+            <Button icon="palette" onClick={() => this.setState({ appearance: true })}>
+              Customize appearance
+            </Button>
+            <p className="footnote">
+              {live
+                ? 'Settings are saved locally. Artwork is cached automatically.'
+                : 'Settings are saved for the design preview only.'}
+            </p>
+          </section>
+        </div>
+      </Fragment>
+    );
+  }
+  appearance() {
+    let t = this.state.theme;
+    const surfaceEditing = this.state.colorTarget === 'Surfaces',
+      wheelHue = surfaceEditing ? (t.surfaceHue == null ? t.hue : t.surfaceHue) : t.hue,
+      changeHue = (v) => this.theme(surfaceEditing ? 'surfaceHue' : 'hue', v);
+    return (
+      <div className="appearance-pop" role="dialog" aria-modal="false" aria-label="Appearance">
+        <div className="popover-heading">
+          <div className="pop-icon">
+            <Icon name="palette" size={22} />
+          </div>
+          <div>
+            <h2>Appearance</h2>
+            <p>Make this workspace yours.</p>
+          </div>
+          <button className="icon-btn" aria-label="Close appearance" onClick={() => this.setState({ appearance: false })}>
+            <Icon name="close" />
+          </button>
+        </div>
+        <div className="appearance-main">
+          <div>
+            <div className="segmented color-target">
+              {['Accent', 'Surfaces'].map((target) => (
+                <button
+                  key={target}
+                  className={this.state.colorTarget === target ? 'selected' : ''}
+                  onClick={() => this.setState({ colorTarget: target })}
+                >
+                  {target}
+                </button>
+              ))}
+            </div>
+            <Wheel hue={wheelHue} onChange={changeHue} />
+          </div>
+          <div className="appearance-options">
+            <label>Theme</label>
+            <div className="segmented theme-segments">
+              {[
+                ['Light', 'sun'],
+                ['Dark', 'moon'],
+                ['OLED', 'moon'],
+                ['System', 'monitor'],
+              ].map(([m, ic]) => (
+                <button key={m} className={t.mode === m ? 'selected' : ''} onClick={() => this.theme('mode', m)}>
+                  <Icon name={ic} size={15} />
+                  {m}
+                </button>
+              ))}
+            </div>
+            <label>{surfaceEditing ? 'Surface color' : 'Accent color'}</label>
+            <div className="swatches">
+              {[224, 266, 178, 145, 35, 7, 330].map((h) => (
+                <button
+                  key={h}
+                  aria-label={'Set accent hue ' + h}
+                  style={{ background: `hsl(${h},65%,56%)` }}
+                  className={Math.abs(wheelHue - h) < 4 ? 'selected' : ''}
+                  onClick={() => changeHue(h)}
+                >
+                  {Math.abs(wheelHue - h) < 4 && <Icon name="check" size={14} />}
+                </button>
+              ))}
+            </div>
+            {surfaceEditing && (
+              <label className="tint-link">
+                <input
+                  type="checkbox"
+                  checked={t.surfaceHue == null}
+                  onChange={(e) => this.theme('surfaceHue', e.target.checked ? null : t.hue)}
+                />{' '}
+                Match accent color
+              </label>
+            )}
+            <div className="label-line">
+              <label htmlFor="tint">Background tint</label>
+              <span>{t.tint}%</span>
+            </div>
+            <input
+              id="tint"
+              type="range"
+              min="0"
+              max="100"
+              value={t.tint}
+              onChange={(e) => this.theme('tint', +e.target.value)}
+            />
+            <label className="tint-link">
+              <input type="checkbox" checked={t.linkTint} onChange={(e) => this.theme('linkTint', e.target.checked)} /> Tint
+              background and cards together
+            </label>
+            {!t.linkTint && (
+              <Fragment>
+                <div className="label-line">
+                  <label htmlFor="card-tint">Card tint</label>
+                  <span>{t.cardTint}%</span>
+                </div>
+                <input
+                  id="card-tint"
+                  type="range"
+                  min="0"
+                  max="100"
+                  value={t.cardTint}
+                  onChange={(e) => this.theme('cardTint', +e.target.value)}
+                />
+              </Fragment>
+            )}
+            <span className="small muted">Independent surface and accent colors, with contrast-aware text.</span>
+            <label>Resource colors</label>
+            <select
+              aria-label="Resource color palette"
+              value={t.resourcePalette}
+              onChange={(e) => this.theme('resourcePalette', e.target.value)}
+            >
+              <option value="individual">Individual metric colors</option>
+              <option value="accent">Match accent</option>
+              <option value="soft">Soft metric colors</option>
+            </select>
+            <label>Window frame</label>
+            <select aria-label="Window frame" value={t.chrome} onChange={(e) => this.theme('chrome', e.target.value)}>
+              <option value="integrated">Integrated</option>
+              <option value="native">Native Windows</option>
+            </select>
+          </div>
+        </div>
+        <div className="theme-presets">
+          <label>Theme presets</label>
+          <div>
+            {presets.map((p) => (
+              <button
+                key={p.name}
+                className="btn"
+                onClick={() => this.setState((s) => ({ theme: { ...s.theme, ...p, linkTint: false } }))}
+              >
+                {p.name}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="appearance-bottom">
+          <div>
+            <label>Text size</label>
+            <div className="segmented">
+              {[90, 100, 110].map((n) => (
+                <button className={t.text === n ? 'selected' : ''} key={n} onClick={() => this.theme('text', n)}>
+                  {n === 90 ? 'A−' : n === 100 ? 'Aa' : 'A+'}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div>
+            <label htmlFor="font-choice">Font</label>
+            <select id="font-choice" value={t.font} onChange={(e) => this.theme('font', e.target.value)}>
+              <option>System</option>
+              <option>Arial</option>
+              <option>Georgia</option>
+            </select>
+          </div>
+          <div>
+            <label>Density</label>
+            <div className="segmented">
+              {['Comfortable', 'Compact'].map((d) => (
+                <button key={d} className={t.density === d ? 'selected' : ''} onClick={() => this.theme('density', d)}>
+                  {d}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div>
+            <label>Animations</label>
+            <button
+              role="switch"
+              aria-label="Animations"
+              aria-checked={t.motion}
+              className={'switch ' + (t.motion ? 'on' : '')}
+              onClick={() => this.theme('motion', !t.motion)}
+            />
+          </div>
+        </div>
+        <div className="popover-footer">
+          <Button onClick={() => this.setState({ theme: { ...defaults } })}>Reset defaults</Button>
+          <span className="small muted">Saved automatically</span>
+          <Button kind="primary" onClick={() => this.setState({ appearance: false })}>
+            Done
+          </Button>
+        </div>
+      </div>
+    );
+  }
+  render() {
+    const s = this.state,
+      t = s.theme,
+      dark =
+        t.mode === 'Dark' ||
+        t.mode === 'OLED' ||
+        (t.mode === 'System' && window.matchMedia('(prefers-color-scheme:dark)').matches),
+      h = t.hue,
+      ti = t.tint / 100,
+      ct = (t.linkTint ? t.tint : t.cardTint) / 100,
+      sh = t.surfaceHue == null ? h : t.surfaceHue;
+    let vars = themeVars(t, dark);
+    return (
+      <div className={'shell ' + (dark ? 'dark ' : 'light ') + (t.motion ? '' : 'no-motion')} style={vars}>
+        {live && t.chrome !== 'native' && (
+          <div className="window-chrome">
+            <div
+              className="window-drag"
+              onPointerDown={(e) => {
+                if (e.button === 0) {
+                  if (e.detail === 2) post('windowCommand', { action: 'maximize' });
+                  else post('windowCommand', { action: 'drag' });
+                }
+              }}
+            >
+              <span className="window-logo">
+                <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
+                  <path
+                    d="M2 12h5l3-7 4 14 3-7h5"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+              </span>
+              <span>{s.page + ' · Activity'}</span>
+            </div>
+            <div className="window-actions">
+              <button aria-label="Minimize window" onClick={() => post('windowCommand', { action: 'minimize' })}>
+                −
+              </button>
+              <button aria-label="Maximize or restore window" onClick={() => post('windowCommand', { action: 'maximize' })}>
+                {s.windowMaximized ? '❐' : '□'}
+              </button>
+              <button
+                aria-label="Close window"
+                className="window-close"
+                onClick={() => post('windowCommand', { action: 'close' })}
+              >
+                ×
+              </button>
+            </div>
+            {!s.windowMaximized &&
+              ['left', 'right', 'top', 'bottom', 'topLeft', 'topRight', 'bottomLeft', 'bottomRight'].map((edge) => (
+                <div
+                  key={edge}
+                  className={'window-edge edge-' + edge}
+                  onPointerDown={(e) => {
+                    if (e.button === 0) {
+                      e.preventDefault();
+                      post('windowCommand', { action: edge });
+                    }
+                  }}
+                />
+              ))}
+          </div>
+        )}
+        <div className="workspace">
+          <aside className={'sidebar ' + (s.sidebarMini ? 'sidebar-mini' : '')}>
+            <div className="sidebar-heading">
+              <div className="studio-brand">
+                <span>
+                  <Icon name="pulse" size={24} />
+                </span>
+                Activity
+              </div>
+              <button
+                className="icon-btn sidebar-toggle"
+                aria-label={s.sidebarMini ? 'Expand sidebar' : 'Collapse sidebar'}
+                aria-expanded={!s.sidebarMini}
+                title={s.sidebarMini ? 'Expand sidebar' : 'Collapse sidebar'}
+                onClick={this.toggleSidebar}
+              >
+                <Icon name="chevron" size={17} style={{ transform: s.sidebarMini ? 'none' : 'rotate(180deg)' }} />
+              </button>
+            </div>
+            <nav aria-label="Workspace">
+              {nav.map(([n, ic], i) => (
+                <React.Fragment key={n}>
+                  {(i === 0 || i === 4) && <div className="nav-section">{i === 0 ? 'Play' : 'Workspace'}</div>}
+                  <button
+                    key={n}
+                    className={'nav-item ' + (s.page === n ? 'active' : '')}
+                    title={n}
+                    aria-label={n}
+                    aria-current={s.page === n ? 'page' : undefined}
+                    onClick={() => this.go(n)}
+                  >
+                    <Icon name={ic} size={19} />
+                    <span>{n}</span>
+                    {n === 'Rotation' && s.queue.length > 0 && <small>{s.queue.length}</small>}
+                    {n === 'Notes' && noteChanged(s.noteDraft, s.notes) && <i title="Unsaved note" />}
+                  </button>
+                </React.Fragment>
+              ))}
+            </nav>
+            <div className="sidebar-bottom">
+              <div
+                className="sidebar-status"
+                title={s.discord == null ? 'Discord · Unknown' : s.discord ? 'Discord running' : 'Discord offline'}
+              >
+                <span className={'sidebar-indicator ' + (s.discord ? 'online' : '')}>
+                  <Icon name="monitor" size={18} />
+                </span>
+                <div>
+                  <strong>Discord</strong>
+                  <span>
+                    {live ? (s.discord == null ? 'Checking…' : s.discord ? 'Running' : 'Not running') : 'Preview disconnected'}
+                  </span>
+                </div>
+              </div>
+              <div className="sidebar-status" title={s.running ? (s.paused ? 'Paused' : 'Worker active') : 'Worker idle'}>
+                <span className={'sidebar-indicator ' + (s.running && !s.paused ? 'online' : '')}>
+                  <Icon name="game" size={18} />
+                </span>
+                <div>
+                  <strong>Session worker</strong>
+                  <span>{s.running ? (live ? (s.paused ? 'Paused' : 'Active') : 'Simulated active') : 'Idle'}</span>
+                </div>
+              </div>
+              <button
+                className={'appearance-trigger ' + (s.appearance ? 'selected' : '')}
+                title="Appearance"
+                aria-label="Appearance"
+                aria-expanded={s.appearance}
+                onClick={() => this.setState({ appearance: !s.appearance })}
+              >
+                <span className="accent-dot" />
+                <span>Appearance</span>
+                <Icon name="chevron" size={15} />
+              </button>
+            </div>
+          </aside>
+          <div className="stage">
+            {(s.saveError || s.cleanupBlocked) && (
+              <div className="attention" role="alert">
+                {s.saveError || 'Worker cleanup is pending.'}
+                {s.cleanupBlocked && <Button onClick={() => post('stop')}>Retry stop</Button>}
+              </div>
+            )}
+            <main key={s.page} data-page={s.page} className="main">
+              {s.page === 'Overview' ? (
+                this.overview()
+              ) : s.page === 'Library' ? (
+                this.library()
+              ) : s.page === 'Favorites' ? (
+                this.library(true)
+              ) : s.page === 'Rotation' ? (
+                this.rotation()
+              ) : s.page === 'History' ? (
+                this.history()
+              ) : s.page === 'Resources' ? (
+                <FullResources
+                  sample={s.resourceSample}
+                  history={s.resourceHistory}
+                  live={live}
+                  seconds={s.resourceSeconds}
+                  extended={s.extendedSensors}
+                  onExtended={(value) => (live ? post('extendedSensors', { value }) : this.setState({ extendedSensors: value }))}
+                  onInterval={(seconds) =>
+                    live ? post('resourceInterval', { seconds }) : this.setState({ resourceSeconds: seconds })
+                  }
+                />
+              ) : s.page === 'Notes' ? (
+                <NotesPage state={s} onChange={(value) => this.setState(value)} onAction={this.noteAction} />
+              ) : (
+                this.settings()
+              )}
+            </main>
+            <SessionBar app={this} game={game} />
+          </div>
+        </div>
+        {s.detailId && byId.has(s.detailId) && <Detail app={this} g={game(s.detailId)} />}
+        <footer className="statusbar">
+          <span>
+            <i className="dot neutral" /> {live ? 'Local session manager' : 'Local design preview'}
+          </span>
+          <span>
+            {live ? s.catalogueStatus : 'Sample catalogue'} <b>{live ? games.length + ' rules' : '6 titles'}</b>
+          </span>
+          <span className="footer-right">
+            {s.appVersion ? 'v' + s.appVersion : 'v7 preview'} <span className="mid-dot">·</span>{' '}
+            {live
+              ? 'Real game · ' + (s.monitorKnown ? s.realGame || 'None confirmed' : 'Checking / unavailable')
+              : 'No live Discord connection'}
+          </span>
+        </footer>
+        {s.appearance && (
+          <Fragment>
+            <div className="popover-dismiss" onClick={() => this.setState({ appearance: false })} />
+            {this.appearance()}
+          </Fragment>
+        )}
+        {s.toast && (
+          <div className="toast" role="status">
+            <Icon name="info" />
+            {s.toast}
+            <button className="icon-btn" onClick={() => this.setState({ toast: '' })} aria-label="Dismiss">
+              <Icon name="close" size={15} />
+            </button>
+          </div>
+        )}
+      </div>
+    );
+  }
+}
+if (ReactDOM.createRoot) ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+else ReactDOM.render(<App />, document.getElementById('root'));
