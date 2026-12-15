@@ -1,7 +1,16 @@
-import { Cover } from './covers';
+import { Sleeve } from './covers';
 import React from 'react';
 const R = React;
 const paths = {
+  focus: 'M3 9V4h5M16 4h5v5M3 15v5h5M21 15v5h-5',
+  exit: 'M8 3v5H3M21 8h-5V3M3 16h5v5M16 21v-5h5',
+  lock: 'M6 10h12a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-8a1 1 0 0 1 1-1M8 10V7a4 4 0 0 1 8 0v3M12 14v2',
+  rewind: 'M19 5 8 12l11 7zM5 5v14',
+  waveform: 'M3 9v6m4-9v12m5-15v18m5-14v10m4-8v6',
+  mix: 'M2 7h7l3 5-3 5H2M15 7h6m-3-3 3 3-3 3M15 17h6m-3-3 3 3-3 3M9 7l6 10M9 17l6-10',
+  undo: 'M9 4 3 10l6 6M3 10h11a6 6 0 0 1 6 6v3',
+  left: 'M15 5l-7 7 7 7',
+
   pulse: 'M2 12h5l3-8 4 16 3-8h5',
   bookmark: 'M6 3h12v18l-6-4-6 4Z',
   chart: 'M4 4v16h16M8 15v-4m5 4V6m5 9V9',
@@ -158,7 +167,7 @@ class Art extends R.PureComponent {
         aria-hidden="true"
         style={{ '--art-hue': hue }}
       >
-        <Cover seed={code} />
+        <Sleeve id={id} seed={code} />
       </div>
     );
   }

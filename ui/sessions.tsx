@@ -441,4 +441,4 @@ function Budget({ app, game }) {
     </section>
   );
 }
-module.exports = { SessionHero, SessionBar, Weekly, Minutes, Budget };
+module.exports = { Transport, pauseText, SessionHero, SessionBar, Weekly, Minutes, Budget };

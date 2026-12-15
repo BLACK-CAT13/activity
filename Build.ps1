@@ -69,7 +69,7 @@ try {
     if ($p.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $report)) { throw 'Native self-test failed.' }
     $uiOut = Join-Path $out 'ui'
     New-Item -ItemType Directory -Path $uiOut -Force | Out-Null
-    foreach ($name in @('index.html','styles.css','studio.css','bundle.js','inter-latin.woff2','inter-latin-ext.woff2','Inter-LICENSE.txt')) { Copy-Item (Join-Path (Join-Path $root 'ui') $name) -Destination $uiOut -Force }
+    foreach ($name in @('index.html','styles.css','studio.css','player.css','summit.webp','sleeves.webp','sleeves2.webp','grotesk-latin.woff2','grotesk-latin-ext.woff2','Grotesk-LICENSE.txt','bundle.js','inter-latin.woff2','inter-latin-ext.woff2','Inter-LICENSE.txt')) { Copy-Item (Join-Path (Join-Path $root 'ui') $name) -Destination $uiOut -Force }
     Write-Host 'Testing actual WebView2 startup and native bridge (isolated settings, no game launch)...'
     $webReport = Join-Path $out 'web-smoke.txt'
     if (Test-Path -LiteralPath $webReport) { Remove-Item -LiteralPath $webReport }

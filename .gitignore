@@ -19,3 +19,6 @@ __pycache__/
 
 /ui/inter-*.woff2
 /ui/Inter-LICENSE.txt
+
+/ui/grotesk-*.woff2
+/ui/Grotesk-LICENSE.txt

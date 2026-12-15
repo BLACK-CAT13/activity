@@ -41,11 +41,13 @@ internal sealed partial class MainWindow {
     }
     internal static int RunWebSmoke(string report){int exit=1;string result="WebView2 startup did not complete.";using(var window=new MainWindow()){
         window.Shown+=async delegate {try {for(int i=0;i<100&&!window.webReady&&window.webStartupError.Length==0;i++)await Task.Delay(250);if(!window.webReady)throw new IOException(window.webStartupError.Length>0?window.webStartupError:"WebView2 ready handshake timed out.");
-            string js=await window.web.CoreWebView2.ExecuteScriptAsync("Boolean(document.querySelector('.shell') && document.querySelector('h1') && document.querySelector('h1').textContent==='Overview' && document.body.innerText.includes('No active session'))");
+            string js=await window.web.CoreWebView2.ExecuteScriptAsync("Boolean(document.querySelector('.shell') && document.querySelector('h1') && document.querySelector('.home-screen .feature.idle') && document.querySelector('.rail') && document.querySelector('.mast nav') && !document.querySelector('.sidebar') && document.querySelector('.kicker').textContent.includes('No active session'))");
             if(js!="true")throw new IOException("Expected idle overview was not rendered.");
             var browser=window.web.CoreWebView2;
+            await browser.ExecuteScriptAsync("Array.from(document.querySelectorAll('button')).find(b=>b.textContent.trim()==='My dashboard').click()");
+            await Task.Delay(250);
             if(await browser.ExecuteScriptAsync("Boolean(!document.querySelector('.topbar') && document.querySelector('.activity-dashboard') && document.querySelector('.resource-panel') && !document.querySelector('.panel.recent'))")!="true")throw new IOException("Default dashboard or header regression.");
-            await browser.ExecuteScriptAsync("Array.from(document.querySelectorAll('button')).find(b=>b.textContent.trim()==='Customize dashboard').click()");
+            await browser.ExecuteScriptAsync("document.querySelector('[aria-label=\"Customize dashboard\"]').click()");
             await Task.Delay(350);
             if(await browser.ExecuteScriptAsync("Boolean(document.querySelector('.dashboard-edit') && document.querySelector('.widget-resize'))")!="true")throw new IOException("Dashboard customization mode did not open.");
             await browser.ExecuteScriptAsync("Array.from(document.querySelectorAll('button')).find(b=>b.textContent.trim()==='Add widget').click()");
@@ -72,7 +74,7 @@ internal sealed partial class MainWindow {
             }
             await browser.ExecuteScriptAsync("Array.from(document.querySelectorAll('button')).find(b=>b.getAttribute('aria-label')==='Overview').click()");
             await Task.Delay(200);
-            await browser.ExecuteScriptAsync("Array.from(document.querySelectorAll('button')).find(b=>b.textContent.trim()==='Customize dashboard').click()");
+            await browser.ExecuteScriptAsync("document.querySelector('[aria-label=\"Customize dashboard\"]').click()");
             await Task.Delay(150);
             foreach(int width in new[]{900,1360}){
                 window.Size=new System.Drawing.Size(width,740);
@@ -108,12 +110,16 @@ internal sealed partial class MainWindow {
             // Isolated UX tests use real bridge handlers and never launch workers.
             await browser.ExecuteScriptAsync("Array.from(document.querySelectorAll('button')).find(b=>b.getAttribute('aria-label')==='Appearance')?.click()");
             await Task.Delay(100);
-            await browser.ExecuteScriptAsync("document.querySelector('[aria-label=\"Collapse sidebar\"]').click()");
+            await browser.ExecuteScriptAsync("document.querySelector('[aria-label=\"Session status\"]').click()");
+            await Task.Delay(140);
+            await browser.ExecuteScriptAsync("Array.from(document.querySelectorAll('.diagnostics button')).find(b=>b.textContent.trim()==='Compact navigation').click()");
             await Task.Delay(100);
-            if(await browser.ExecuteScriptAsync("Boolean(document.querySelector('.sidebar-mini')&&document.querySelector('[aria-label=\"Notes\"]'))")!="true")throw new IOException("Compact sidebar regression.");
-            await browser.ExecuteScriptAsync("document.querySelector('[aria-label=\"Expand sidebar\"]').click()");
+            if(await browser.ExecuteScriptAsync("Boolean(document.querySelector('.tight-nav')&&document.querySelector('[aria-label=\"Notes\"]'))")!="true")throw new IOException("Compact navigation regression.");
+            await browser.ExecuteScriptAsync("Array.from(document.querySelectorAll('.diagnostics button')).find(b=>b.textContent.trim()==='Expand navigation').click()");
+            await Task.Delay(130);
+            await browser.ExecuteScriptAsync("document.querySelector('[aria-label=\"Session status\"]').click()");
             await Task.Delay(100);
-            if(await browser.ExecuteScriptAsync("Boolean(!document.querySelector('.sidebar-mini'))")!="true")throw new IOException("Sidebar expansion regression.");
+            if(await browser.ExecuteScriptAsync("Boolean(!document.querySelector('.tight-nav'))")!="true")throw new IOException("Expanded navigation regression.");
             window.ReplaceQueue(new[]{new GameRule{Id="101",Name="Fixture A",Path="a.exe",Minutes=31,DurationLocked=true},new GameRule{Id="102",Name="Fixture B",Path="b.exe",Minutes=47}});
             window.SendCatalogue();window.SendWebState();
             await browser.ExecuteScriptAsync("document.querySelector('[aria-label=\"Rotation\"]').click()");
@@ -180,7 +186,33 @@ internal sealed partial class MainWindow {
             await browser.ExecuteScriptAsync("Array.from(document.querySelectorAll('button')).find(b=>b.textContent.trim()==='Save as new').click()");
             await Task.Delay(250);
             if(NotesStore.Read().Count!=3||NotesStore.Read().Count(n=>n.title=="Updated UX note")!=2)throw new IOException("Save as new did not create a distinct note.");
-            result="PASS: Actual WebView2 workspace, rotation start/stop command and plan construction (no worker launched), profiles, consecutive distinct notes, editing and Save as new, plus existing dashboard/theme tests.";exit=0;
+            // The new editor and the WebView2 bridge are exercised against the same private test profile.
+            window.ReplaceQueue(new[]{new GameRule{Id="101",Name="Fixture A",Path="a.exe",Minutes=31,DurationLocked=true},new GameRule{Id="102",Name="Fixture B",Path="b.exe",Minutes=47}});
+            window.all=new List<GameRule>{
+                new GameRule{Id="103",Name="Mix C",Path="c.exe"},
+                new GameRule{Id="104",Name="Mix D",Path="d.exe"}
+            };
+            window.SendCatalogue();window.SendWebState();
+            await browser.ExecuteScriptAsync("document.querySelector('[aria-label=\"Rotation\"]').click()");
+            await Task.Delay(200);
+            if(await browser.ExecuteScriptAsync("document.querySelectorAll('.tape .clip').length===2")!="true")throw new IOException("Missing visual timeline.");
+            await browser.ExecuteScriptAsync("Array.from(document.querySelectorAll('button')).find(b=>b.textContent.trim()==='Quick mix').click()");
+            await Task.Delay(160);
+            if(await browser.ExecuteScriptAsync("document.querySelectorAll('.mix-picks>div').length===2")!="true")throw new IOException("Mix did not exclude the current queue.");
+            await browser.ExecuteScriptAsync("(()=>{let e=document.querySelector('[aria-label=\"Mix minutes\"]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e,'61');e.dispatchEvent(new Event('input',{bubbles:true}));})()");
+            await Task.Delay(140);
+            await browser.ExecuteScriptAsync("document.querySelector('.mix-dialog footer .primary').click()");
+            await Task.Delay(320);
+            var afterMix=window.queue.Items.Cast<GameRule>().ToArray();
+            if(afterMix.Length!=4 || afterMix[2].Minutes!=31 || afterMix[3].Minutes!=30 || afterMix.Select(g=>g.Id).Distinct().Count()!=4)throw new IOException("Timed mix did not add two unique games with exact minutes.");
+            await browser.ExecuteScriptAsync("window.chrome.webview.postMessage({op:'undo'})");
+            await Task.Delay(180);
+            if(window.queue.Items.Count!=2)throw new IOException("Timed mix did not undo atomically.");
+            int beforeInvalid=window.queueRevision;
+            await browser.ExecuteScriptAsync("window.chrome.webview.postMessage({op:'mix',ids:['103|c.exe','103|c.exe'],minutes:60,revision:"+beforeInvalid+"})");
+            await Task.Delay(180);
+            if(window.queue.Items.Count!=2||window.queueRevision!=beforeInvalid)throw new IOException("Duplicate mix was not rejected atomically.");
+            result="PASS: Actual WebView2 home, timeline, timed mix, atomic undo, duplicate rejection, rotation start/stop command and plan construction (no worker launched), profiles, consecutive distinct notes, editing and Save as new, plus existing dashboard/theme tests.";exit=0;
         }catch(Exception ex){result="FAIL: "+ex.Message;}finally{window.Close();}};Application.Run(window);}File.WriteAllText(report,result+Environment.NewLine);return exit;}
     private void SendNotes(string message=null,string savedId=null){try{PostWeb(new{type="notes",notes=NotesStore.Read(),message,savedId});}catch(Exception ex){PostWeb(new{type="notesError",message=ex.Message});}}
     private void PostWeb(object msg){if(!webReady||closing||web==null||web.CoreWebView2==null)return;try{web.CoreWebView2.PostWebMessageAsJson(wire.Serialize(msg));}catch(Exception ex){LocalStore.Log("web-message-error",ex.Message);}}
@@ -273,6 +305,11 @@ internal sealed partial class MainWindow {
         case "favorite":if(!state.Favorites.Remove(rule.Id))state.Favorites.Add(rule.Id);break;
         case "compat":var response=MessageBox.Show(this,"Did you independently observe this exact title in Discord?\nYes = Confirmed, No = Failed, Cancel = no change.","Compatibility",MessageBoxButtons.YesNoCancel);if(response!=DialogResult.Cancel){state.Compatibility[RuleKey(rule)]=response==DialogResult.Yes?"Confirmed":"Failed";SendCatalogue();}break;
         case "add":AppendIds(new[]{id},0);queueChanged=true;break;
+        case "mix":
+            if(!m.ContainsKey("revision")) throw new ArgumentException("Missing queue revision.");
+            AppendIds(IdArgs(m),0,IntArg(m,"minutes"));
+            queueChanged=true;
+            break;
         case "addMany":int bulkDuration=IntArg(m,"minutes");if(bulkDuration<1||bulkDuration>1440)throw new ArgumentException("Duration must be 1–1440 minutes.");AppendIds(IdArgs(m),bulkDuration);queueChanged=true;break;
         case "remove":int rm=QueueIndex(m,"index");if(rm==ActiveQueueIndex()){if(MessageBox.Show(this,"Removing the active title stops the current rotation. Continue?","Remove active title",MessageBoxButtons.YesNo)!=DialogResult.Yes)break;StopAll();if(session!=null||cleanupBlocked)throw new InvalidOperationException("Current worker could not be stopped.");}RememberQueue();queue.Items.RemoveAt(rm);queueChanged=true;break;
         case "clear":RememberQueue();if(rotation==null)queue.Items.Clear();else ReplaceQueue(new[]{rotation.Current});queueChanged=true;break;
@@ -316,6 +353,6 @@ internal sealed partial class MainWindow {
         default:throw new ArgumentException("Unknown command: "+op);}
         if(queueChanged){queueRevision++;if(rotation==null)queueFinished=false;ApplyQueueEdit(oldDuration);SendCatalogueIfQueueChanged();}SaveState(profileResult!=null);UpdateSession();UpdateRotationUI();SendWebState();
         if(profileResult!=null)PostWeb(new{type="profileResult",message=profileResult});
-        if(op=="addMany" || op=="fitQueue")PostWeb(new{type="queueResult",op,persisted=String.IsNullOrEmpty(saveError)});
+        if(op=="addMany" || op=="fitQueue" || op=="mix")PostWeb(new{type="queueResult",op,persisted=String.IsNullOrEmpty(saveError)});
     }catch(Exception ex){LocalStore.Log("bridge-error",ex.Message);PostWeb(new {type="error",message=ex.Message});SendWebState();}}
 }

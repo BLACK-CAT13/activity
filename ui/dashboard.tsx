@@ -1,4 +1,5 @@
 const R = window.React;
+const { Trace } = require('./insights.tsx');
 const { useState, useEffect, useRef } = R;
 const { finite, fmt, percent, secondary, gauge, layoutSpan } = require('./visual-system.js');
 const names = {
@@ -414,7 +415,7 @@ function QuickCard({ metric, sample, style, history, range, chart }) {
 }
 function ResourcePanel({ sample, history = [], metric, live, onDetails, full = false, extended, onExtended }) {
   const key = full ? 'full' : metric || 'all';
-  const [style, setStyle] = useState(() => validStyle(read('activity-resource-style-' + key, full ? 'rings' : 'compact'))),
+  const [style, setStyle] = useState(() => validStyle(read('activity-resource-style-' + key, 'compact'))),
     [range, setRange] = useState(() => read('activity-resource-range-' + key, 60)),
     [chart, setChart] = useState(() => read('activity-resource-chart-' + key, 'line'));
   useEffect(() => write('activity-resource-style-' + key, style), [style]);
@@ -610,8 +611,8 @@ function Comparison({ sample, history, range }) {
         })}
       </div>
       <p className="monitor-foot">
-        {baseline ? 'Changes in percentage points since ' + baselineTime + '. ' : ''}Based on available samples. Missing readings
-        are excluded.
+        {baseline ? 'Changes in percentage points since ' + baselineTime + '. ' : ''}Based on available samples. Missing
+        readings are excluded.
       </p>
     </section>
   );
@@ -652,6 +653,7 @@ function FullResources({ sample, history = [], live, seconds, onInterval, extend
           </select>
         </div>
       </div>
+      <Trace history={history} range={range} />
       <ResourcePanel sample={sample} history={history} live={live} full />
       <Comparison sample={sample} history={history} range={range} />
       <DetailPanel kind="cpu" sample={sample} history={history} range={range} chart={chart} />
@@ -677,13 +679,13 @@ function FullResources({ sample, history = [], live, seconds, onInterval, extend
         <div className="monitor-heading">
           <h2>Extended sensors</h2>
           <label className="sensor-toggle">
-            <input type="checkbox" checked={!!extended} onChange={(e) => onExtended(e.target.checked)} /> Enable extended hardware
-            sensors
+            <input type="checkbox" checked={!!extended} onChange={(e) => onExtended(e.target.checked)} /> Enable extended
+            hardware sensors
           </label>
         </div>
         <p className="section-copy">
-          {sample?.sensorStatus || 'Waiting for sample'}. CPU package temperature, clocks, core load and extra GPU readings depend
-          on hardware and drivers. No automatic administrator elevation. History is kept in memory while Activity runs.
+          {sample?.sensorStatus || 'Waiting for sample'}. CPU package temperature, clocks, core load and extra GPU readings
+          depend on hardware and drivers. No automatic administrator elevation. History is kept in memory while Activity runs.
         </p>
       </section>
     </div>

@@ -1,5 +1,6 @@
 const R = window.React;
-const { noteChanged } = require('./studio-model.js');
+const { Icon, Art } = require('./elements.tsx');
+const { noteChanged, clock } = require('./studio-model.js');
 const { useState, useRef } = R;
 const { cleanOrder, reorder, validName, matchingName, duration, filterNotes, emptyNote } = require('./workspace-model.js');
 const labels = {
@@ -255,7 +256,7 @@ function SavedQueues({ state, onChange, onAction }) {
     </div>
   );
 }
-function NotesPage({ state, onChange, onAction }) {
+function NotesPage({ game, state, onChange, onAction }) {
   const [query, setQuery] = useState(''),
     [kind, setKind] = useState('All'),
     [status, setStatus] = useState('All'),
@@ -299,7 +300,7 @@ function NotesPage({ state, onChange, onAction }) {
       <div className="page-header">
         <div>
           <h1>Notes</h1>
-          <p>Keep track of bugs, ideas and improvements for future versions.</p>
+          <p>Capture a thought or mark a moment in your session.</p>
         </div>
         <button className="btn primary" onClick={() => choose(emptyNote())}>
           + New note
@@ -311,7 +312,12 @@ function NotesPage({ state, onChange, onAction }) {
             <h2>Notebook</h2>
             <span className="small muted">{notes.length} notes</span>
           </div>
-          <input aria-label="Search notes" placeholder="Search notes" value={query} onChange={(e) => setQuery(e.target.value)} />
+          <input
+            aria-label="Search notes"
+            placeholder="Search notes"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
           <div className="notes-filters">
             <select aria-label="Note category filter" value={kind} onChange={(e) => setKind(e.target.value)}>
               {['All', 'Note', 'Bug', 'Idea'].map((x) => (
@@ -335,7 +341,13 @@ function NotesPage({ state, onChange, onAction }) {
                 <span className="note-snippet">{n.body || 'No text'}</span>
               </button>
             ))}
-            {!filtered.length && <p className="small muted">No matching notes. Create a note to get started.</p>}
+            {!filtered.length && (
+              <div className="blank-notebook">
+                <Icon name="notes" size={28} />
+                <strong>{notes.length ? 'No matching notes' : 'Your notebook is empty'}</strong>
+                <span>{notes.length ? 'Try another search or filter.' : 'Start writing in the editor.'}</span>
+              </div>
+            )}
           </div>
           <button
             className="btn"
@@ -390,7 +402,7 @@ function NotesPage({ state, onChange, onAction }) {
               maxLength={120}
               disabled={state.notePending}
               value={d.title}
-              placeholder="Short description"
+              placeholder="Untitled note"
               onChange={(e) => setDraft({ title: e.target.value })}
             />
           </label>
@@ -418,6 +430,33 @@ function NotesPage({ state, onChange, onAction }) {
               Resolved
             </label>
           </div>
+          {state.running && state.current && (
+            <button
+              type="button"
+              className="stamp-note"
+              disabled={
+                state.notePending || d.body.length + game(state.current).name.length + clock(state.elapsed).length + 7 > 10000
+              }
+              onClick={() => {
+                const g = game(state.current),
+                  stamp = '[' + clock(state.elapsed) + '] ' + g.name;
+                const body = (d.body ? d.body + '\n' : '') + stamp + ' — ';
+                if (body.length <= 10000) {
+                  setDraft({ title: d.title || g.name.slice(0, 120), body });
+                  requestAnimationFrame(() => {
+                    const el = document.querySelector('[aria-label="Note details"]');
+                    el?.focus();
+                    el?.setSelectionRange(body.length, body.length);
+                  });
+                }
+              }}
+            >
+              <Art id={state.current} />
+              <span>{game(state.current).name}</span>
+              <b>{clock(state.elapsed)}</b>
+              <Icon name="plus" size={16} /> Insert timestamp
+            </button>
+          )}
           <label>
             Details
             <textarea
@@ -425,7 +464,7 @@ function NotesPage({ state, onChange, onAction }) {
               disabled={state.notePending}
               value={d.body}
               maxLength={10000}
-              placeholder="What happened? What should change in the next version?"
+              placeholder="Write something…"
               onChange={(e) => setDraft({ body: e.target.value })}
             />
           </label>
@@ -457,7 +496,9 @@ function NotesPage({ state, onChange, onAction }) {
           </div>
           {confirm && (
             <div className="profile-confirm">
-              <p>{confirm.action === 'delete' ? 'Delete this note permanently?' : 'Discard unsaved changes and switch notes?'}</p>
+              <p>
+                {confirm.action === 'delete' ? 'Delete this note permanently?' : 'Discard unsaved changes and switch notes?'}
+              </p>
               <div className="profile-actions">
                 <button
                   className="btn primary"

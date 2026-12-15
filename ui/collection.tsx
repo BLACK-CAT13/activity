@@ -1,4 +1,5 @@
 import React, { useMemo, useState, useEffect, useRef } from 'react';
+import { CalendarStrip } from './insights';
 const { Button, Icon, Art, live, post } = require('./elements.tsx');
 const { historyFor, span, clock } = require('./studio-model.js');
 
@@ -43,7 +44,9 @@ function Detail({ app, g }) {
               <Icon name="heart" />
             </button>
           </div>
-          <p className="muted">{[g.genre, g.year || '', g.publisher].filter(Boolean).join(' · ') || 'No store details cached'}</p>
+          <p className="muted">
+            {[g.genre, g.year || '', g.publisher].filter(Boolean).join(' · ') || 'No store details cached'}
+          </p>
           <div className="detail-controls">
             <Button
               icon="play"
@@ -129,7 +132,16 @@ const GameTile = React.memo(function GameTile({ app, g, selected, favorite, queu
   const open = () => app.setState({ detailId: g.id });
   return (
     <article className={'game-card ' + (selected ? 'picked' : '')}>
-      <button className="game-cover" onClick={open} aria-label={'Details for ' + g.name}>
+      <button
+        className="game-cover"
+        draggable={!queued}
+        onDragStart={(e) => {
+          e.dataTransfer.effectAllowed = 'copy';
+          e.dataTransfer.setData('application/x-activity-game', g.id);
+        }}
+        onClick={open}
+        aria-label={'Details for ' + g.name}
+      >
         <Art id={g.id} />
       </button>
       <label className="card-selection" title="Select game">
@@ -267,7 +279,20 @@ function History({ app }) {
     [page, setPage] = useState(0),
     [exported, setExported] = useState(false);
   const today = new Date().toDateString();
-  const model = useMemo(() => historyFor(records, query, range, outcome), [records, query, range, outcome, today]);
+  const [day, setDay] = useState('');
+  const all = useMemo(() => historyFor(records, query, range, outcome), [records, query, range, outcome, today]);
+  const model = useMemo(
+    () =>
+      day
+        ? historyFor(
+            all.rows.filter((r) => r.start.slice(0, 10) === day),
+            '',
+            0,
+            '',
+          )
+        : all,
+    [all, day],
+  );
   const results = useMemo(() => [...new Set(records.map((r) => r.result).filter(Boolean))].sort(), [records]);
   const { rows, top, seconds, complete } = model;
   const pages = Math.max(1, Math.ceil(rows.length / 40)),
@@ -276,6 +301,7 @@ function History({ app }) {
     setQuery('');
     setRange(0);
     setOutcome('');
+    setDay('');
     setPage(0);
   }
   const exportedText = useMemo(
@@ -307,6 +333,7 @@ function History({ app }) {
             placeholder="Search history"
             onChange={(e) => {
               setPage(0);
+              setDay('');
               setQuery(e.target.value);
             }}
           />
@@ -328,6 +355,7 @@ function History({ app }) {
           value={range}
           onChange={(e) => {
             setPage(0);
+            setDay('');
             setRange(+e.target.value);
           }}
         >
@@ -342,6 +370,7 @@ function History({ app }) {
           value={outcome}
           onChange={(e) => {
             setPage(0);
+            setDay('');
             setOutcome(e.target.value);
           }}
         >
@@ -371,9 +400,25 @@ function History({ app }) {
               Copy results
             </Button>
           </div>
-          <textarea readOnly aria-label="History JSON" id="export-json" value={exportedText} onFocus={(e) => e.target.select()} />
+          <textarea
+            readOnly
+            aria-label="History JSON"
+            id="export-json"
+            value={exportedText}
+            onFocus={(e) => e.target.select()}
+          />
         </section>
       )}
+      <CalendarStrip
+        key={query + range + outcome}
+        records={all.rows}
+        day={day}
+        range={range}
+        onDay={(day) => {
+          setPage(0);
+          setDay(day);
+        }}
+      />
       <div className="history-overview">
         <section className="panel">
           <h2>Completed sessions</h2>
@@ -400,6 +445,7 @@ function History({ app }) {
               key={t.id}
               title={'Filter by ' + t.name}
               onClick={() => {
+                setDay('');
                 setQuery(t.name || '');
                 setPage(0);
               }}

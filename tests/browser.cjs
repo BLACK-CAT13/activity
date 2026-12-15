@@ -27,7 +27,9 @@ const path = require('node:path'),
     const state = () => page.evaluate(() => fixture.s);
     const field = async (name, value) => label(name).fill(String(value));
     const waitFor = async (f) => page.waitForFunction(f);
-    await page.getByText('No active session', { exact: true }).waitFor();
+    await page.getByText('Up first', { exact: true }).waitFor();
+    check((await page.locator('.album').count()) === 6, 'home rail');
+    await click('My dashboard');
     check((await page.locator('.widget-frame').count()) === 4, 'dashboard default');
     await click('Customize dashboard');
     await click('Add widget');
@@ -37,9 +39,12 @@ const path = require('node:path'),
     check((await page.locator('.quick-game').count()) === 2, 'favorites launch widget');
     await click('Reset layout');
     await click('Done');
-    await click('Collapse sidebar');
-    check((await page.locator('.sidebar-mini').count()) === 1, 'collapse');
-    await click('Expand sidebar');
+    await click('Back home');
+    await click('Session status');
+    await click('Compact navigation');
+    check((await page.locator('.tight-nav').count()) === 1, 'compact');
+    await click('Expand navigation');
+    await page.keyboard.press('Escape');
     await click('Start rotation');
     await waitFor(() => fixture.s.rotation);
     await click('Library');
@@ -185,7 +190,10 @@ const path = require('node:path'),
       fixture.state();
     });
     await click('Overview');
-    check(await page.getByText('Nothing queued', { exact: true }).isVisible(), 'empty queue');
+    check(
+      (await page.getByText('Start here', { exact: true }).isVisible()) && (await page.locator('.album').count()) > 0,
+      'empty queue suggestions',
+    );
     check(!errors.length, errors.join('\n'));
     console.log('PASS ' + checks + ' Chromium checks with an isolated desktop bridge fixture');
   } finally {

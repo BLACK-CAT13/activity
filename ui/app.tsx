@@ -12,6 +12,9 @@ const { Icon, Button, Art, live, post, artCache, artPending, artListeners } = re
 const { SessionBar, SessionHero, Weekly, Minutes, Budget } = require('./sessions.tsx');
 const { GameTiles, Detail, History, SavedViews, QuickPlay } = require('./collection.tsx');
 const { noteChanged, recoverNote, span, rotationTime } = require('./studio-model.js');
+const { setShelf } = require('./covers.tsx');
+const { Mast, Home } = require('./console.tsx');
+const { Ribbon, QuickMix, QueueTray } = require('./planner.tsx');
 const draftKey = live ? 'activity-note-draft-v1' : 'activity-demo-draft-v1';
 let games = [
   {
@@ -28,6 +31,7 @@ let games = [
   { id: 'bg3', name: 'Baldur’s Gate 3', genre: 'Role-playing', path: 'bg3.exe', status: 'Untested' },
   { id: 'alan', name: 'Alan Wake 2', genre: 'Survival horror', path: 'AlanWake2.exe', status: 'Untested' },
 ];
+setShelf(games);
 let byId = new Map(games.map((g) => [g.id, g]));
 const game = (id) => byId.get(id) || { id, name: 'Unknown title', genre: '', status: 'Untested' };
 const nav = [
@@ -44,8 +48,8 @@ const types = ['Free to play', 'Single-player', 'Multiplayer', 'Installed (Steam
 
 const defaults = {
   mode: 'Dark',
-  hue: 256,
-  tint: 16,
+  hue: 16,
+  tint: 0,
   cardTint: 0,
   linkTint: true,
   surfaceHue: null,
@@ -116,6 +120,8 @@ function Wheel({ hue, onChange }) {
   );
 }
 class App extends R.Component {
+  game = game;
+  games = () => games;
   appId = (id) => game(id).appId || id;
   known = (id) => byId.has(id);
 
@@ -141,7 +147,7 @@ class App extends R.Component {
         if (state.queueRevision !== s.queueRevision || state.activeQueueId !== s.activeQueueId) patch.confirmClear = false;
       }
       if (state.running && !s.running && s.startPending)
-        Object.assign(patch, { startPending: false, page: 'Overview', detailId: null });
+        Object.assign(patch, { startPending: false, page: 'Overview', board: false, homeShelf: 'queue', detailId: null });
       return patch;
     });
 
@@ -272,6 +278,7 @@ class App extends R.Component {
         }
         if (m.type === 'catalogue') {
           games = m.games;
+          setShelf(games);
           byId = new Map(games.map((g) => [g.id, g]));
           this.genres = [...new Set(games.flatMap((g) => (g.genre || '').split(' · ').filter(Boolean)))].sort();
           for (const id of Object.keys(artCache)) if (!artCache[id]) delete artCache[id];
@@ -286,14 +293,17 @@ class App extends R.Component {
         } else if (m.type === 'queueResult') {
           this.setState({
             queuePending: false,
+            ...(m.op === 'mix' ? { mixOpen: false, page: 'Overview', board: false, homeShelf: 'queue' } : {}),
             ...(m.op === 'addMany' ? { selected: [], randomOpen: false, randomPreview: null } : {}),
           });
           this.toast(
             m.persisted === false
               ? 'Queue changed in memory. Saving failed.'
-              : m.op === 'fitQueue'
-                ? 'Budget applied. Undo is available in Rotation.'
-                : 'Added to rotation queue',
+              : m.op === 'mix'
+                ? 'Mix added to the queue'
+                : m.op === 'fitQueue'
+                  ? 'Budget applied. Undo is available in Rotation.'
+                  : 'Added to rotation queue',
           );
         } else if (m.type === 'profileResult') {
           this.setState((s) => ({
@@ -386,6 +396,7 @@ class App extends R.Component {
         if (!s.draftError) this.setState({ draftError: 'Draft recovery is unavailable. Save before closing.' });
       }
     }
+    if (old.page !== s.page || old.board !== s.board) document.querySelector('.shell')?.classList.remove('passed');
     const filtersChanged = [
       'search',
       'filter',
@@ -501,7 +512,9 @@ class App extends R.Component {
           updatedUtc: new Date().toISOString(),
         },
         notes =
-          op === 'notesDelete' ? s.notes.filter((n) => n.id !== payload.id) : [item, ...s.notes.filter((n) => n.id !== item.id)];
+          op === 'notesDelete'
+            ? s.notes.filter((n) => n.id !== payload.id)
+            : [item, ...s.notes.filter((n) => n.id !== item.id)];
       try {
         localStorage.setItem('activity-preview-notes', JSON.stringify(notes));
       } catch {}
@@ -527,6 +540,8 @@ class App extends R.Component {
   go = (page) =>
     this.setState({
       page,
+      board: false,
+      editDashboard: false,
       detailId: null,
       confirmClear: false,
       drag: null,
@@ -717,7 +732,11 @@ class App extends R.Component {
                 </strong>
                 {edit ? (
                   <div className="duration-field">
-                    <Minutes label={'Minutes for ' + game(x.id).name} value={x.minutes} onCommit={(v) => this.setMinutes(i, v)} />{' '}
+                    <Minutes
+                      label={'Minutes for ' + game(x.id).name}
+                      value={x.minutes}
+                      onCommit={(v) => this.setMinutes(i, v)}
+                    />{' '}
                     min{' '}
                     <button
                       type="button"
@@ -727,7 +746,9 @@ class App extends R.Component {
                       onClick={() =>
                         live
                           ? post('durationLock', { index: i, revision: this.state.queueRevision, value: !x.locked })
-                          : this.setState((s) => ({ queue: s.queue.map((v, j) => (i === j ? { ...v, locked: !v.locked } : v)) }))
+                          : this.setState((s) => ({
+                              queue: s.queue.map((v, j) => (i === j ? { ...v, locked: !v.locked } : v)),
+                            }))
                       }
                     >
                       {x.locked ? 'Locked' : 'Lock'}
@@ -830,11 +851,15 @@ class App extends R.Component {
     return (
       <Fragment>
         {this.header(
-          'Overview',
+          'My dashboard',
           new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }),
           <div className="page-tools">
+            <Button icon="home" onClick={() => this.go('Overview')}>
+              Back home
+            </Button>
             <Button
               icon="sliders"
+              aria-label={s.editDashboard ? 'Done' : 'Customize dashboard'}
               aria-pressed={s.editDashboard}
               onClick={() => this.setState({ editDashboard: !s.editDashboard })}
             >
@@ -1137,7 +1162,11 @@ class App extends R.Component {
               onChange={(e) => this.setState({ search: e.target.value, pageIndex: 0 })}
             />
             {s.search && (
-              <button className="icon-btn" aria-label="Clear search" onClick={() => this.setState({ search: '', pageIndex: 0 })}>
+              <button
+                className="icon-btn"
+                aria-label="Clear search"
+                onClick={() => this.setState({ search: '', pageIndex: 0 })}
+              >
                 <Icon name="close" size={14} />
               </button>
             )}
@@ -1287,7 +1316,11 @@ class App extends R.Component {
                 Hide failed
               </label>
               <label className="inline-check">
-                <input type="checkbox" checked={s.hideQueued} onChange={(e) => this.setState({ hideQueued: e.target.checked })} />
+                <input
+                  type="checkbox"
+                  checked={s.hideQueued}
+                  onChange={(e) => this.setState({ hideQueued: e.target.checked })}
+                />
                 Hide queued
               </label>
               <Button onClick={reset}>Reset</Button>
@@ -1493,11 +1526,17 @@ class App extends R.Component {
       <Fragment>
         {this.header(
           'Rotation',
-          'Set timing, reorder upcoming games and save your favorite lineups.',
-          <Button icon="plus" kind="primary" onClick={() => this.go('Library')}>
-            Add games
-          </Button>,
+          'Arrange your lineup and adjust each game’s time.',
+          <div className="page-tools">
+            <Button icon="shuffle" onClick={() => this.setState({ mixOpen: true })}>
+              Quick mix
+            </Button>
+            <Button icon="plus" kind="primary" onClick={() => this.go('Library')}>
+              Add games
+            </Button>
+          </div>,
         )}
+        <Ribbon app={this} />
         <div className="two-col rotation-layout">
           <section className="panel queue-editor">
             <div className="panel-heading">
@@ -1527,7 +1566,7 @@ class App extends R.Component {
               >
                 Shuffle upcoming
               </Button>
-              <Button disabled={!s.canUndo} onClick={() => post('undo')}>
+              <Button icon="undo" disabled={!s.canUndo} onClick={() => post('undo')}>
                 Undo
               </Button>
               <button
@@ -1631,7 +1670,9 @@ class App extends R.Component {
                       <Minutes
                         label="Default duration"
                         value={s.defaultMinutes}
-                        onCommit={(minutes) => (live ? post('default', { minutes }) : this.setState({ defaultMinutes: minutes }))}
+                        onCommit={(minutes) =>
+                          live ? post('default', { minutes }) : this.setState({ defaultMinutes: minutes })
+                        }
                       />{' '}
                       min
                     </span>
@@ -1728,6 +1769,11 @@ class App extends R.Component {
     return <History app={this} />;
   }
   settings() {
+    const matches = (...values) =>
+      values
+        .join(' ')
+        .toLowerCase()
+        .includes((this.state.preferencesQuery || '').trim().toLowerCase());
     let groups = [
       [
         'Application',
@@ -1748,29 +1794,44 @@ class App extends R.Component {
     ];
     return (
       <Fragment>
-        {this.header('Settings', 'Manage application preferences and local data.')}
+        {this.header(
+          'Settings',
+          'Activity ' + (this.state.appVersion || 'preview'),
+          <div className="search-box preference-search">
+            <Icon name="search" />
+            <input
+              type="search"
+              aria-label="Search settings"
+              placeholder="Search settings"
+              value={this.state.preferencesQuery || ''}
+              onChange={(e) => this.setState({ preferencesQuery: e.target.value })}
+            />
+          </div>,
+        )}
         <div className="settings-grid">
-          {groups.map(([title, rows]) => (
-            <section className="panel" key={title}>
-              <h2>{title}</h2>
-              {rows.map(([key, label, desc]) => (
-                <div className="setting-row" key={key}>
-                  <div>
-                    <strong>{label}</strong>
-                    <span>{desc}</span>
+          {groups
+            .filter(([title, rows]) => matches(title, rows.flat().join(' ')))
+            .map(([title, rows]) => (
+              <section className="panel" key={title}>
+                <h2>{title}</h2>
+                {rows.map(([key, label, desc]) => (
+                  <div className="setting-row" key={key}>
+                    <div>
+                      <strong>{label}</strong>
+                      <span>{desc}</span>
+                    </div>
+                    <button
+                      role="switch"
+                      aria-label={label}
+                      aria-checked={this.state.settings[key]}
+                      className={'switch ' + (this.state.settings[key] ? 'on' : '')}
+                      onClick={() => this.toggle(key)}
+                    />
                   </div>
-                  <button
-                    role="switch"
-                    aria-label={label}
-                    aria-checked={this.state.settings[key]}
-                    className={'switch ' + (this.state.settings[key] ? 'on' : '')}
-                    onClick={() => this.toggle(key)}
-                  />
-                </div>
-              ))}
-            </section>
-          ))}
-          {live && (
+                ))}
+              </section>
+            ))}
+          {live && matches('Real-game diagnostics monitoring check scan now') && (
             <section className="panel">
               <h2>Real-game diagnostics</h2>
               <p className="section-copy">
@@ -1789,11 +1850,12 @@ class App extends R.Component {
               </Button>
             </section>
           )}
-          {live && (
+          {live && matches('Software updates release channel stable development beta') && (
             <section className="panel">
               <h2>Software updates</h2>
               <p className="section-copy">
-                Check the private repository for approved updates. The local updater builds and validates them before activation.
+                Check the private repository for approved updates. The local updater builds and validates them before
+                activation.
               </p>
               <div className="discover-tools">
                 <label>
@@ -1823,18 +1885,34 @@ class App extends R.Component {
               </p>
             </section>
           )}
-          <section className="panel">
-            <h2>Appearance</h2>
-            <p className="section-copy">Change the theme, color, text size and spacing.</p>
-            <Button icon="palette" onClick={() => this.setState({ appearance: true })}>
-              Customize appearance
-            </Button>
-            <p className="footnote">
-              {live
-                ? 'Settings are saved locally. Artwork is cached automatically.'
-                : 'Settings are saved for the design preview only.'}
-            </p>
-          </section>
+          {matches('Appearance home theme artwork font color accent text size spacing window frame compact navigation') && (
+            <section className="panel">
+              <h2>Appearance</h2>
+              <p className="section-copy">Change the theme, color, text size and spacing.</p>
+              <Button icon="palette" onClick={() => this.setState({ appearance: true })}>
+                Customize appearance
+              </Button>
+              <p className="footnote">
+                {live
+                  ? 'Settings are saved locally. Artwork is cached automatically.'
+                  : 'Settings are saved for the design preview only.'}
+              </p>
+              <div className="setting-row">
+                <div>
+                  <strong>Compact navigation</strong>
+                  <span>Use icons for all pages.</span>
+                </div>
+                <button
+                  role="switch"
+                  aria-label="Compact navigation"
+                  aria-checked={!!this.state.sidebarMini}
+                  className={'switch ' + (this.state.sidebarMini ? 'on' : '')}
+                  onClick={this.toggleSidebar}
+                />
+              </div>
+            </section>
+          )}
+          <div className="settings-empty">No matching settings. Try “theme” or “updates”.</div>
         </div>
       </Fragment>
     );
@@ -1962,6 +2040,20 @@ class App extends R.Component {
             </select>
           </div>
         </div>
+        <div className="home-options">
+          <label>Home artwork</label>
+          <div className="segmented">
+            {['Summit', 'Game cover', 'Minimal'].map((choice) => (
+              <button
+                key={choice}
+                onClick={() => this.theme('artStyle', choice)}
+                className={(t.artStyle || 'Summit') === choice ? 'selected' : ''}
+              >
+                {choice}
+              </button>
+            ))}
+          </div>
+        </div>
         <div className="theme-presets">
           <label>Theme presets</label>
           <div>
@@ -2039,138 +2131,13 @@ class App extends R.Component {
       sh = t.surfaceHue == null ? h : t.surfaceHue;
     let vars = themeVars(t, dark);
     return (
-      <div className={'shell ' + (dark ? 'dark ' : 'light ') + (t.motion ? '' : 'no-motion')} style={vars}>
-        {live && t.chrome !== 'native' && (
-          <div className="window-chrome">
-            <div
-              className="window-drag"
-              onPointerDown={(e) => {
-                if (e.button === 0) {
-                  if (e.detail === 2) post('windowCommand', { action: 'maximize' });
-                  else post('windowCommand', { action: 'drag' });
-                }
-              }}
-            >
-              <span className="window-logo">
-                <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
-                  <path
-                    d="M2 12h5l3-7 4 14 3-7h5"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                </svg>
-              </span>
-              <span>{s.page + ' · Activity'}</span>
-            </div>
-            <div className="window-actions">
-              <button aria-label="Minimize window" onClick={() => post('windowCommand', { action: 'minimize' })}>
-                −
-              </button>
-              <button aria-label="Maximize or restore window" onClick={() => post('windowCommand', { action: 'maximize' })}>
-                {s.windowMaximized ? '❐' : '□'}
-              </button>
-              <button
-                aria-label="Close window"
-                className="window-close"
-                onClick={() => post('windowCommand', { action: 'close' })}
-              >
-                ×
-              </button>
-            </div>
-            {!s.windowMaximized &&
-              ['left', 'right', 'top', 'bottom', 'topLeft', 'topRight', 'bottomLeft', 'bottomRight'].map((edge) => (
-                <div
-                  key={edge}
-                  className={'window-edge edge-' + edge}
-                  onPointerDown={(e) => {
-                    if (e.button === 0) {
-                      e.preventDefault();
-                      post('windowCommand', { action: edge });
-                    }
-                  }}
-                />
-              ))}
-          </div>
-        )}
+      <div
+        data-screen={s.page === 'Overview' && !s.board ? 'home' : s.page}
+        className={'shell ' + (dark ? 'dark ' : 'light ') + (t.motion ? '' : 'no-motion')}
+        style={vars}
+      >
+        <Mast app={this} nav={nav} draft={noteChanged(s.noteDraft, s.notes)} />
         <div className="workspace">
-          <aside className={'sidebar ' + (s.sidebarMini ? 'sidebar-mini' : '')}>
-            <div className="sidebar-heading">
-              <div className="studio-brand">
-                <span>
-                  <Icon name="pulse" size={24} />
-                </span>
-                Activity
-              </div>
-              <button
-                className="icon-btn sidebar-toggle"
-                aria-label={s.sidebarMini ? 'Expand sidebar' : 'Collapse sidebar'}
-                aria-expanded={!s.sidebarMini}
-                title={s.sidebarMini ? 'Expand sidebar' : 'Collapse sidebar'}
-                onClick={this.toggleSidebar}
-              >
-                <Icon name="chevron" size={17} style={{ transform: s.sidebarMini ? 'none' : 'rotate(180deg)' }} />
-              </button>
-            </div>
-            <nav aria-label="Workspace">
-              {nav.map(([n, ic], i) => (
-                <React.Fragment key={n}>
-                  {(i === 0 || i === 4) && <div className="nav-section">{i === 0 ? 'Play' : 'Workspace'}</div>}
-                  <button
-                    key={n}
-                    className={'nav-item ' + (s.page === n ? 'active' : '')}
-                    title={n}
-                    aria-label={n}
-                    aria-current={s.page === n ? 'page' : undefined}
-                    onClick={() => this.go(n)}
-                  >
-                    <Icon name={ic} size={19} />
-                    <span>{n}</span>
-                    {n === 'Rotation' && s.queue.length > 0 && <small>{s.queue.length}</small>}
-                    {n === 'Notes' && noteChanged(s.noteDraft, s.notes) && <i title="Unsaved note" />}
-                  </button>
-                </React.Fragment>
-              ))}
-            </nav>
-            <div className="sidebar-bottom">
-              <div
-                className="sidebar-status"
-                title={s.discord == null ? 'Discord · Unknown' : s.discord ? 'Discord running' : 'Discord offline'}
-              >
-                <span className={'sidebar-indicator ' + (s.discord ? 'online' : '')}>
-                  <Icon name="monitor" size={18} />
-                </span>
-                <div>
-                  <strong>Discord</strong>
-                  <span>
-                    {live ? (s.discord == null ? 'Checking…' : s.discord ? 'Running' : 'Not running') : 'Preview disconnected'}
-                  </span>
-                </div>
-              </div>
-              <div className="sidebar-status" title={s.running ? (s.paused ? 'Paused' : 'Worker active') : 'Worker idle'}>
-                <span className={'sidebar-indicator ' + (s.running && !s.paused ? 'online' : '')}>
-                  <Icon name="game" size={18} />
-                </span>
-                <div>
-                  <strong>Session worker</strong>
-                  <span>{s.running ? (live ? (s.paused ? 'Paused' : 'Active') : 'Simulated active') : 'Idle'}</span>
-                </div>
-              </div>
-              <button
-                className={'appearance-trigger ' + (s.appearance ? 'selected' : '')}
-                title="Appearance"
-                aria-label="Appearance"
-                aria-expanded={s.appearance}
-                onClick={() => this.setState({ appearance: !s.appearance })}
-              >
-                <span className="accent-dot" />
-                <span>Appearance</span>
-                <Icon name="chevron" size={15} />
-              </button>
-            </div>
-          </aside>
           <div className="stage">
             {(s.saveError || s.cleanupBlocked) && (
               <div className="attention" role="alert">
@@ -2178,9 +2145,18 @@ class App extends R.Component {
                 {s.cleanupBlocked && <Button onClick={() => post('stop')}>Retry stop</Button>}
               </div>
             )}
-            <main key={s.page} data-page={s.page} className="main">
+            <main
+              key={s.page + (s.board ? '-board' : '')}
+              data-page={s.page}
+              className="main"
+              onScroll={(e) => e.currentTarget.closest('.shell').classList.toggle('passed', e.currentTarget.scrollTop > 22)}
+            >
               {s.page === 'Overview' ? (
-                this.overview()
+                s.board ? (
+                  this.overview()
+                ) : (
+                  <Home app={this} />
+                )
               ) : s.page === 'Library' ? (
                 this.library()
               ) : s.page === 'Favorites' ? (
@@ -2196,35 +2172,25 @@ class App extends R.Component {
                   live={live}
                   seconds={s.resourceSeconds}
                   extended={s.extendedSensors}
-                  onExtended={(value) => (live ? post('extendedSensors', { value }) : this.setState({ extendedSensors: value }))}
+                  onExtended={(value) =>
+                    live ? post('extendedSensors', { value }) : this.setState({ extendedSensors: value })
+                  }
                   onInterval={(seconds) =>
                     live ? post('resourceInterval', { seconds }) : this.setState({ resourceSeconds: seconds })
                   }
                 />
               ) : s.page === 'Notes' ? (
-                <NotesPage state={s} onChange={(value) => this.setState(value)} onAction={this.noteAction} />
+                <NotesPage game={game} state={s} onChange={(value) => this.setState(value)} onAction={this.noteAction} />
               ) : (
                 this.settings()
               )}
             </main>
+            {['Library', 'Favorites'].includes(s.page) && <QueueTray app={this} />}
             <SessionBar app={this} game={game} />
           </div>
         </div>
         {s.detailId && byId.has(s.detailId) && <Detail app={this} g={game(s.detailId)} />}
-        <footer className="statusbar">
-          <span>
-            <i className="dot neutral" /> {live ? 'Local session manager' : 'Local design preview'}
-          </span>
-          <span>
-            {live ? s.catalogueStatus : 'Sample catalogue'} <b>{live ? games.length + ' rules' : '6 titles'}</b>
-          </span>
-          <span className="footer-right">
-            {s.appVersion ? 'v' + s.appVersion : 'v7 preview'} <span className="mid-dot">·</span>{' '}
-            {live
-              ? 'Real game · ' + (s.monitorKnown ? s.realGame || 'None confirmed' : 'Checking / unavailable')
-              : 'No live Discord connection'}
-          </span>
-        </footer>
+        {s.mixOpen && <QuickMix app={this} />}
         {s.appearance && (
           <Fragment>
             <div className="popover-dismiss" onClick={() => this.setState({ appearance: false })} />

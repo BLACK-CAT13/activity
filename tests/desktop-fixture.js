@@ -60,16 +60,14 @@
     String(d.getHours()).padStart(2, '0') +
     ':00';
   const days = [2, 3.5, 0.75, 4.5, 2.75, 1.25, 3.75];
-  const records = games
-    .slice(0, 14)
-    .map((g, i) => ({
-      id: g.id,
-      appId: g.appId,
-      name: g.name,
-      start: stamp(date(Math.floor(i / 2), i % 2 ? 1 : 4)),
-      hours: days[6 - Math.floor(i / 2)] / 2,
-      result: i % 3 ? 'Rotation switch' : 'Stopped',
-    }));
+  const records = games.slice(0, 14).map((g, i) => ({
+    id: g.id,
+    appId: g.appId,
+    name: g.name,
+    start: stamp(date(Math.floor(i / 2), i % 2 ? 1 : 4)),
+    hours: days[6 - Math.floor(i / 2)] / 2,
+    result: i % 3 ? 'Rotation switch' : 'Stopped',
+  }));
   const initial = games.slice(0, 6).map((g, i) => ({ id: g.id, minutes: [60, 90, 45, 75, 40, 50][i], locked: i === 2 }));
   const s = {
     current: null,
@@ -94,7 +92,7 @@
       labels: days.map((_, i) => date(6 - i).toLocaleDateString('en', { weekday: 'short' })),
     },
     settings: { tray: true, real: true, recovery: true, discord: false },
-    appVersion: '7.0.0-preview.1',
+    appVersion: '7.0.0-preview.2',
     catalogueStatus: 'Sample catalogue',
     defaultMinutes: 60,
     metadataStatus: 'Illustrative store data',
@@ -248,6 +246,7 @@
         'durationLock',
         'add',
         'addMany',
+        'mix',
         'fitQueue',
         'clear',
         'remove',
@@ -284,6 +283,15 @@
         break;
       case 'favorite':
         s.favorites = s.favorites.includes(id) ? s.favorites.filter((x) => x !== id) : [...s.favorites, id];
+        break;
+      case 'mix':
+        for (const [i, key] of m.ids.entries()) {
+          s.queue.push({
+            id: key,
+            minutes: Math.floor(m.minutes / m.ids.length) + (i < m.minutes % m.ids.length ? 1 : 0),
+            locked: false,
+          });
+        }
         break;
       case 'add':
       case 'addMany':
@@ -355,7 +363,7 @@
       s.remaining = Math.max(0, s.duration - s.elapsed);
     }
     state();
-    if (op === 'addMany' || op === 'fitQueue') send('queueResult', { op });
+    if (op === 'addMany' || op === 'fitQueue' || op === 'mix') send('queueResult', { op });
   }
   window.chrome = window.chrome || {};
   window.chrome.webview = { addEventListener: (n, f) => (listener = f), removeEventListener: () => {}, postMessage };

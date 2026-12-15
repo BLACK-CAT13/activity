@@ -12,12 +12,14 @@ The preview does not enroll your machine in a new channel. The import scripts an
 
 ## What to explore
 
-- **Overview** shows the active timer, queue, weekly usage and system resources. Choose Customize dashboard and add Quick launch to put favorites or recent games on the dashboard. A compact player follows you across the other pages.
-- **Library** combines title search, compatibility, genre, type, release year and queue status. Save a named filter under Filters. Click a cover to inspect the exact executable rule, previous sessions and available store metadata. Steam tools manage indexing separately.
-- **Rotation** previews a time budget, respects locks and distributes spare minutes in queue order. During a run the budget applies to upcoming games. Each unlocked game gets 1–1440 minutes. A future random reroll can change a subsequent cycle. Turn off randomize on start for a fixed plan. The estimated finish assumes continuous running.
-- **History** searches up to 5,000 retained local records by start date, title and outcome. Explore the most-used games and export the filtered rows as JSON. The dashboard clips segments to each local day. History totals use full completed segments starting inside the selected period.
-- **Resources** shows average and peak sampled usage over the selected interval. Mark a baseline to see changes in percentage points while on that page. Live measurements depend on available device sensors.
-- **Notes** saves explicit entries and recovers an unfinished draft from the local WebView2 profile. A recovered edit whose original was changed or removed reopens as a separate draft. Add note and Save as new both create distinct entries.
+- **Home** puts playback, the live queue and resource readings together. Drag future games to reorder. Click a queued game to adjust the duration or put it next. Click the timer to switch elapsed and remaining time. Focus mode expands the clock. The original customizable widgets are under My dashboard.
+- **Library** shows a browsable cover wall or dense list. Drop a cover into the queue tray, then open the tray to remove upcoming games without leaving the library. The plus button works without dragging. Filters, saved views, game rules, compatibility observations and Steam tools are available here. Offline illustrations are placeholders when artwork is unavailable.
+- **Quick mix** on Home, Library or Rotation picks up to 12 distinct titles from one source. Pin picks to keep them when reshuffling. Enter the total minutes for the new titles. Locked or queued games are left alone and failed titles are excluded. Adding the mix is a single undoable operation.
+- **Rotation** shows the order and start offsets for a single cycle. Drag upcoming clips into a new order or drag their right edges in five-minute increments. Hold Shift for single minutes, or edit the numeric field below. Short clips have a minimum display width. Search for additions right in the timeline. Fit to time includes locked durations in the budget and distributes the remainder among unlocked games. During a run it applies to upcoming games. Random duration settings can change the next cycle. The estimated finish assumes continuous running.
+- **History** groups up to 5,000 local records by start date. Choose a bar to narrow the records and JSON export to that day. History uses the full duration of completed segments starting within the period. The dashboard clips segments to each local day.
+- **Resources** lets you hide individual traces or inspect one sample across CPU, RAM, GPU and VRAM. Baselines, ranges, peak and average data are available on the same page. Readings depend on device sensors and drivers.
+- **Notes** can insert the current game and elapsed time. Draft recovery preserves existing notes when a recovered copy conflicts. Use Add note or Save as new to create separate entries.
+- **Settings** supports search. Use the palette to switch Home artwork between Summit, Game cover and Minimal. The session status menu includes diagnostics and compact navigation.
 
 ## Verification
 
