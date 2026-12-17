@@ -28,7 +28,7 @@ function SetFeed([string]$name,$manifest) {
     FixtureGit commit -qm manifest
 }
 function AssertCheck($channel,$running,$expected,[string]$script=$scriptPath) {
-    $out=& $ps -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File $script -CheckOnly -RunningVersion $running -Channel $channel
+    $out=& $ps -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File $script -CheckOnly -RunningVersion $running -Channel $channel -Verbose
     $code=$LASTEXITCODE
     $lines=@($out | Where-Object {$_ -like 'ACTIVITY_CHECK *'})
     if ($lines.Count -ne 1) { throw "No unique result for $channel from $running. $out" }

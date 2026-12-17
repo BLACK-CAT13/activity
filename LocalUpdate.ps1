@@ -249,7 +249,7 @@ try {
         if ($null -ne $s) { Write-Host "Installed: $($s.active.version) ($($s.active.commit))" }
         if (!$RunningVersion) { $RunningVersion=$s.active.version }
         $checkFailure='Could not fetch the private Activity repository. Check your connection and sign in with Git Credential Manager.'
-        GitRun -Arguments @('init',$checkout)
+        GitRun -Arguments @('init','--quiet',$checkout)
         GitRun -Arguments @('-C',$checkout,'remote','add','origin',$origin)
         # A preview needs the commit graph and the selected manifest, not the full asset history.
         $fetch=@('-C',$checkout,'fetch','--quiet','--no-tags')
@@ -281,7 +281,11 @@ try {
         if ($comparison -eq 0) { CheckResult 'current' "You're up to date on $Channel ($version)."; return }
         if ($comparison -lt 0) { CheckResult 'ahead' "This build is newer than the $Channel release ($version)."; return }
         if ($null -ne $s) {
-            if ($RunningVersion -and [IO.Path]::GetFullPath($PSScriptRoot) -ine (VersionDir $s.active)) {
+            # Windows may pass a short (8.3) profile name to a long-path script or vice versa.
+            $installedPath=[IO.Path]::GetFullPath((VersionDir $s.active))
+            $scriptPath=[IO.Path]::GetFullPath($PSScriptRoot)
+            if ($scriptPath -ine $installedPath) {
+                Write-Verbose "Active folder '$installedPath' differs from updater folder '$scriptPath'."
                 CheckResult 'managed' "The $Channel release is $version. Open Activity (Local Updates) to manage your existing installation."
                 return
             }
