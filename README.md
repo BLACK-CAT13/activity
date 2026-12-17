@@ -1,4 +1,4 @@
-# Activity 7 · Player preview 5
+# Activity 7 · Player preview 6
 
 Activity manages local activity sessions and timed rotations on Windows x64. The desktop application uses React inside WebView2, a self-contained .NET 10 host, and the existing .NET Framework worker. Compatibility is recorded manually. Session time reflects local worker segments.
 
@@ -9,6 +9,14 @@ Activity manages local activity sessions and timed rotations on Windows x64. The
 3. To build from source, use the .NET 10 x64 SDK, .NET Framework 4.x compiler, Windows PowerShell, Node.js 24 with npm, WebView2 and network access. Run `BUILD_AND_RUN.cmd` from a writable checkout. Running `Build.ps1` alone builds and tests without launching a normal session.
 
 The preview does not enroll your machine in a new channel. The import scripts and original source manifest belong to the initial repository bootstrap. They are not part of setup.
+
+## New in Preview 6
+
+- **Choose the cover for one game.** Hover over the center card and click the picture button. You can also right-click any visible cover or open **Game details → Edit cover**. Preview a bundled illustration, the original, or your own PNG, JPEG or WebP. Drop an image on the editor or choose **My image**. Drag to frame it, then choose **Save cover**. **Cancel** discards the draft. **Default → Save cover** removes the override, including the local copy of an imported image.
+- **Follow your queue.** Open **Queue** for the active countdown and estimated start of each upcoming title. The timer marks games beyond the cutoff. Estimates assume uninterrupted playback. Drag an upcoming game by its handle, click the handle for move controls, or focus it and use the arrow keys. Clear the queue filter before dragging. The padlock controls duration edits independently of game order. **Undo** and **Redo** also work here.
+- **Browse smoothly.** A swipe follows the pointer, the backdrop fades between covers, and short queues wrap at the edges. Reduced motion is respected. Browsing leaves playback alone.
+
+Personal artwork stays in the local WebView2 profile. Changes apply across views for rules with the same application ID. The standalone preview uses its own browser storage. Opening a different file or clearing browser data may remove access to those choices. Images are limited to 12 MB and 32 megapixels. The original user file is never modified.
 
 ## Match the HTML Player
 

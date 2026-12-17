@@ -1,7 +1,9 @@
-import { Sleeve } from './covers';
+import { Sleeve, IllustratedCover } from './covers';
+import { useCover, LocalCover } from './cover-store';
 import React from 'react';
 const R = React;
 const paths = {
+  picture: 'M5 3h14a2 2 0 012 2v14a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2zM3 17l5-5 4 4 4-5 5 6M14 8h.01',
   studio: 'M3 4h18v16H3zM15 4v16M3 12h12',
   cinema: 'M2 5h20v14H2zM10 9l5 3-5 3z',
   mini: 'M21 10V4H3v15h6m3-6h10v7H12z',
@@ -95,7 +97,15 @@ const post = (op, data = {}) => {
 const artCache = {};
 const artPending = new Set();
 const artListeners = new Set();
-class Art extends R.PureComponent {
+function Art({ raw = false, illustrated = false, ...props }) {
+  const saved = useCover(props.id);
+  const choice = raw ? null : saved;
+  if (choice?.kind === 'file') return <LocalCover choice={choice} className={props.className} />;
+  if (choice?.kind === 'illustration' || (!choice && illustrated))
+    return <IllustratedCover id={props.id} index={choice?.index} className={props.className} />;
+  return <CachedArt key={props.id} {...props} />;
+}
+class CachedArt extends R.PureComponent {
   constructor(p) {
     super(p);
     this.state = { url: artCache[p.id] || '' };

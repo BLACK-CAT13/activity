@@ -28,16 +28,21 @@ node tests/interaction.cjs
 node tests/studio.cjs
 node tests/room.cjs
 node tests/parity.cjs
+node tests/refinements.cjs
 ```
 
 For a packaged comparison, pass the extracted Windows UI directory as the argument to `node tests/parity.cjs`. It checks solo and rotation at 1405×850, 2048×1091 and 2560×1360 CSS pixels, accounting for the sample strip above the app. It compares the five titles’ cover choices, backdrop, accent, visible tab labels and six control or layout rectangles within one pixel. It also checks the old Summit and compact preferences, reversible presets, uncropped originals, artwork cache updates, timer confirmation, local persistence and offline behavior. WebView2 independently checks the Player tabs, preview preset, illustrated cover, background and dock in the Windows host.
 
-To reproduce the offline sample directly from an extracted package, run `node tests/preview.cjs Activity-7-Preview-5.html path/to/ui`. Use a new filename each time. This reads the packaged script, font licenses and stylesheets in index order and embeds their local assets. The sample selector and simulated bridge live only in the standalone file.
+The refinements test also accepts an extracted UI directory. It uses an existing packaged WebP to check local import, positioning, cancellation, persistence, storage reset and invalid input. It checks duration locks, queue ordering by mouse and keyboard, stale drag rejection, stop-time estimates and rapid carousel wrapping. The Windows smoke test saves a cover from the bundled illustrations and checks card and backdrop agreement, reorders two entries using the real Player controls and verifies undo restores the original lock.
+
+To reproduce the offline sample directly from an extracted package, run `node tests/preview.cjs Activity-7-Preview-6.html path/to/ui`. Use a new filename each time. This reads the packaged script, font licenses and stylesheets in index order and embeds their local assets. The sample selector and simulated bridge live only in the standalone file.
 
 The fixture lives under tests and is excluded from the Windows build. The older Python browser scripts target historical standalone prototypes.
 
 ## Manual checks before a release
 
+- [ ] Pick a local image in WebView2, drag to reframe, restart, check it in Player and Studio, then reset to the default. Try an invalid file and check the saved cover is unaffected.
+- [ ] Reorder an upcoming title on a scaled Windows display. Verify the elapsed time continues and the pointer can scroll a long queue. Check reduced motion with Windows animations disabled.
 - [ ] Compare the same title and session type with **Appearance → Match preview** at the same window size. Check **Previous look** on an upgraded profile, then restart with **Originals** and verify a wide banner fits inside its card.
 - [ ] Leave a short session timer running in the tray. Verify the stop and check the next rotation uses the saved repeat setting. Repeat over Windows sleep and resume.
 - [ ] Test an existing profile after making a backup. Verify appearance, dashboard layouts, favorites, saved queues, note drafts, local history and restart persistence.

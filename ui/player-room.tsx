@@ -1,6 +1,6 @@
-import React, { useMemo, useState, useRef, useEffect, useDeferredValue } from 'react';
+import React, { useLayoutEffect, useMemo, useState, useRef, useEffect, useDeferredValue } from 'react';
 import { Art, Icon, Button, live, post } from './elements';
-import { IllustratedCover } from './covers';
+
 import { shelfItems } from './console';
 import { Sheet, Deadline } from './desk';
 import { Minutes, pauseText } from './sessions';
@@ -17,11 +17,7 @@ const toTime = (ms) => new Date(ms).toLocaleTimeString([], { hour: '2-digit', mi
 // Real game icons and landscape headers must never replace a chosen
 // illustration after the native cache responds. Use one source for both layers.
 function Cover({ app, id, poster = false }) {
-  return app.state.theme.playerCovers === 'Originals' ? (
-    <Art key={id} id={id} poster={poster} />
-  ) : (
-    <IllustratedCover game={app.game(id)} />
-  );
+  return <Art id={id} poster={poster} illustrated={app.state.theme.playerCovers !== 'Originals'} />;
 }
 function Round({ label, icon, size = 19, children, className = '', ...props }) {
   return (
@@ -162,9 +158,10 @@ function TimerSheet({ app, close }) {
     </Sheet>
   );
 }
-function ResultsRow({ app, g, sub, children, onClick, label, active }) {
+function ResultsRow({ app, g, sub, children, onClick, label, active, slot, start }) {
   return (
-    <div className={'find-row' + (active ? ' focus-row' : '')}>
+    <div data-slot={slot} className={'find-row' + (active ? ' focus-row' : '')}>
+      {start}
       <button className="find-title" onClick={onClick} aria-label={label + ' ' + g.name}>
         <Cover app={app} id={g.id} />
         <span>
@@ -309,25 +306,206 @@ function Finder({ app, close, select }) {
   );
 }
 
+const etaFormat = new Intl.DateTimeFormat([], { hour: '2-digit', minute: '2-digit' });
+function lineTimes(s, current, now) {
+  const utcDay = (d) => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate());
+  const baseDay = utcDay(new Date(now));
+  let cursor = current >= 0 ? Number(s.remaining || 0) : 0;
+  const random = current < 0 && s.randomDurations;
+  const boundary = s.rotation && s.stopPolicy === 'game';
+  return s.queue.map((x, i) => {
+    if (i < current) return 'Earlier';
+    if (i === current) return (s.paused ? 'Paused' : 'Now playing') + ' · ' + clock(s.remaining) + ' left';
+    const at = cursor;
+    cursor += x.minutes * 60;
+    const prefix = i === current + 1 ? (current < 0 ? 'First' : 'Up next') : 'Queued';
+    if (random) return prefix + (x.locked ? ' · Fixed' : ' · Random duration');
+    if (current < 0) return i ? prefix + ' · +' + span(at) : prefix;
+    if (boundary || (s.stopAtUtc && now + at * 1000 >= s.stopAtUtc)) return 'Past stop time';
+    if (s.paused) return prefix + ' · +' + span(at) + ' after resume';
+    const time = now + at * 1000;
+    const date = new Date(time);
+    const days = (utcDay(date) - baseDay) / 86400000;
+    return prefix + ' · Est. ' + etaFormat.format(date) + (days ? ' +' + days + 'd' : '');
+  });
+}
+
+// One commit on release. A pointer gesture always belongs to the queue
+// revision and active game that were visible when the handle was grabbed.
+function useLineupOrder(app, list, current, filter) {
+  const s = app.state,
+    drag = useRef(null),
+    skip = useRef(false),
+    target = useRef(null);
+  const [editing, edit] = useState(null);
+  const enabled = !blocked(s) && !filter.trim() && s.queue.length - current > 2;
+  function clear() {
+    const d = drag.current;
+    if (!d) return;
+    if (d.frame) cancelAnimationFrame(d.frame);
+    d.source.classList.remove('dragging');
+    d.mark?.classList.remove('line-above', 'line-below');
+    drag.current = null;
+  }
+  useEffect(() => clear, []);
+  useEffect(() => {
+    if (!drag.current) return;
+    clear();
+    app.toast('The queue changed. Drag again.');
+  }, [s.queueRevision, s.activeQueueId, filter, enabled]);
+  useEffect(() => {
+    if (!target.current) return;
+    const i = s.queue.findIndex((x) => x.id === target.current);
+    target.current = null;
+    if (i >= 0) list.current?.querySelector('[data-slot="' + i + '"]')?.scrollIntoView({ block: 'nearest' });
+  }, [s.queueRevision]);
+  function commit(i, to) {
+    if (!enabled || to <= current || i <= current || to === i || to >= s.queue.length) return;
+    target.current = s.queue[i].id;
+    app.reorder(i, to);
+  }
+  function update() {
+    const d = drag.current;
+    if (!d || !d.started) return;
+    const node = list.current,
+      box = node.getBoundingClientRect();
+    const inside = d.x >= box.left && d.x <= box.right && d.y >= box.top - 8 && d.y <= box.bottom + 8;
+    const speed = d.y < box.top + 32 ? -9 : d.y > box.bottom - 32 ? 9 : 0;
+    if (inside && speed) node.scrollTop += speed;
+    const row =
+      inside && document.elementFromPoint(d.x, Math.min(box.bottom - 5, Math.max(box.top + 5, d.y)))?.closest('[data-slot]');
+    const n = row && node.contains(row) ? Number(row.dataset.slot) : -1;
+    d.mark?.classList.remove('line-above', 'line-below');
+    d.mark = null;
+    d.to = null;
+    if (n > current && n !== d.from) {
+      d.mark = row;
+      d.to = n;
+      row.classList.add(n > d.from ? 'line-below' : 'line-above');
+    }
+    if (inside && speed && !d.frame)
+      d.frame = requestAnimationFrame(() => {
+        d.frame = null;
+        update();
+      });
+  }
+  function grip(i, x, name) {
+    if (i <= current)
+      return (
+        <span className="line-marker">{i === current ? <Waves moving={!s.paused} /> : <Icon name="check" size={17} />}</span>
+      );
+    const label = 'Reorder ' + name;
+    return (
+      <button
+        className="line-grip"
+        aria-label={label}
+        title={filter.trim() ? 'Clear the filter to reorder' : 'Drag to reorder or click for move options'}
+        disabled={!enabled}
+        aria-expanded={editing === x.id}
+        onPointerDown={(e) => {
+          if (!e.isPrimary || e.button !== 0 || !enabled) return;
+          clear();
+          skip.current = false;
+          drag.current = {
+            pid: e.pointerId,
+            source: e.currentTarget.closest('[data-slot]'),
+            from: i,
+            start: e.clientY,
+            revision: s.queueRevision,
+            active: s.activeQueueId,
+          };
+          e.currentTarget.setPointerCapture(e.pointerId);
+        }}
+        onPointerMove={(e) => {
+          const d = drag.current;
+          if (!d || e.pointerId !== d.pid) return;
+          if (!d.started && Math.abs(e.clientY - d.start) < 5) return;
+          d.started = skip.current = true;
+          d.x = e.clientX;
+          d.y = e.clientY;
+          d.source.classList.add('dragging');
+          update();
+        }}
+        onPointerUp={(e) => {
+          const d = drag.current;
+          if (!d || d.pid !== e.pointerId) return;
+          if (d.started) {
+            d.x = e.clientX;
+            d.y = e.clientY;
+            update();
+          }
+          clear();
+          if (d.to != null && s.queueRevision === d.revision && s.activeQueueId === d.active && s.queue[d.from]?.id === x.id)
+            commit(d.from, d.to);
+        }}
+        onLostPointerCapture={clear}
+        onPointerCancel={clear}
+        onClick={(e) => {
+          if (skip.current && e.detail) {
+            skip.current = false;
+            return;
+          }
+          edit(editing === x.id ? null : x.id);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+            e.preventDefault();
+            commit(i, i + (e.key === 'ArrowUp' ? -1 : 1));
+          }
+        }}
+      >
+        <Icon name="grip" size={19} />
+      </button>
+    );
+  }
+  return { grip, editing, commit, enabled };
+}
 function Lineup({ app, select, close, open }) {
   const s = app.state,
     { current, rest, total } = rotationTime(s);
   const list = useRef(null);
   const [filter, search] = useState('');
-  const rows = s.queue
-    .map((x, i) => ({ x, i, g: app.game(x.id) }))
-    .filter(({ g }) => !filter.trim() || fuzzyScore(g, filter) > 0);
+  const order = useLineupOrder(app, list, current, filter);
+  const times = lineTimes(s, current, Date.now());
+  const rows = useMemo(
+    () => s.queue.map((x, i) => ({ x, i, g: app.game(x.id) })).filter(({ g }) => !filter.trim() || fuzzyScore(g, filter) > 0),
+    [s.queue, app.games(), filter],
+  );
+  const locate = () => list.current?.querySelector('.focus-row')?.scrollIntoView({ block: 'center' });
   useEffect(() => {
-    list.current?.querySelector('.focus-row')?.scrollIntoView({ block: 'center' });
+    if (list.current) list.current.scrollTop = 0;
+    locate();
   }, [s.activeQueueId, filter]);
+  const showActive = current >= 0 && s.queue.length > 4;
+  const remaining = s.stopPolicy === 'game' && s.rotation ? s.remaining : rest;
+  const summary =
+    current < 0
+      ? span(total) + ' total'
+      : s.stopPolicy === 'game'
+        ? span(remaining) + ' until stop'
+        : s.stopAtUtc && s.stopAtUtc < Date.now() + rest * 1000
+          ? 'Stop at ' + toTime(s.stopAtUtc)
+          : span(rest) + ' left in cycle';
   return (
     <Sheet title="Play queue" close={close}>
-      <div className="player-search">
+      <div className="player-search lineup">
         <div className="lineup-info">
           <span>
-            {s.queue.length} {s.queue.length === 1 ? 'game' : 'games'} · {span(current < 0 ? total : rest)}{' '}
-            {current < 0 ? 'total' : 'left in cycle'}
+            <strong>
+              {s.queue.length} {s.queue.length === 1 ? 'game' : 'games'}
+            </strong>{' '}
+            · {summary}
           </span>
+          {showActive && (
+            <Round
+              icon="focus"
+              label="Locate current game"
+              onClick={() => {
+                search('');
+                locate();
+              }}
+            />
+          )}
           <Round
             icon="undo"
             label="Undo"
@@ -367,31 +545,49 @@ function Lineup({ app, select, close, open }) {
               label="Preview"
               key={x.id}
               active={i === current}
+              slot={i}
+              start={order.grip(i, x, g.name)}
               onClick={() => select(x.id)}
-              sub={
-                pad(i + 1) +
-                ' · ' +
-                (i < current
-                  ? 'Earlier'
-                  : i === current
-                    ? s.paused
-                      ? 'Paused'
-                      : 'Now playing'
-                    : i === current + 1
-                      ? current < 0
-                        ? 'First'
-                        : 'Up next'
-                      : 'Queued')
-              }
+              sub={pad(i + 1) + ' · ' + times[i]}
             >
-              {x.locked && <Icon name="lock" size={15} />}
-              <Minutes
-                value={x.minutes}
-                label={'Minutes for ' + g.name}
-                disabled={x.locked || i < current || blocked(s)}
-                onCommit={(v) => app.setMinutes(i, v)}
-              />
-              <small>min</small>
+              {order.enabled && order.editing === x.id && i > current ? (
+                <div className="line-moves">
+                  <Round
+                    label={'Move ' + g.name + ' earlier'}
+                    icon="up"
+                    disabled={i <= current + 1}
+                    onClick={() => order.commit(i, i - 1)}
+                  />
+                  <Round
+                    label={'Move ' + g.name + ' later'}
+                    icon="down"
+                    disabled={i === s.queue.length - 1}
+                    onClick={() => order.commit(i, i + 1)}
+                  />
+                  <button disabled={i === s.queue.length - 1} onClick={() => order.commit(i, s.queue.length - 1)}>
+                    Move last
+                  </button>
+                </div>
+              ) : (
+                <>
+                  <Round
+                    className="line-lock"
+                    label={(x.locked ? 'Unlock ' : 'Lock ') + g.name + ' duration'}
+                    icon={x.locked ? 'lock' : 'unlock'}
+                    size={16}
+                    aria-pressed={!!x.locked}
+                    disabled={i < current || blocked(s)}
+                    onClick={() => post('durationLock', { index: i, revision: s.queueRevision, value: !x.locked })}
+                  />
+                  <Minutes
+                    value={x.minutes}
+                    label={'Minutes for ' + g.name}
+                    disabled={x.locked || i < current || blocked(s)}
+                    onCommit={(v) => app.setMinutes(i, v)}
+                  />
+                  <small>min</small>
+                </>
+              )}
               <Round
                 label={'Move ' + g.name + ' to next'}
                 icon="next"
@@ -399,6 +595,7 @@ function Lineup({ app, select, close, open }) {
                 onClick={() => app.reorder(i, current + 1)}
               />
               <Round
+                className="line-remove"
                 label={'Remove ' + g.name}
                 icon="close"
                 disabled={i <= current || blocked(s)}
@@ -407,11 +604,14 @@ function Lineup({ app, select, close, open }) {
             </ResultsRow>
           ))}
         </div>
-        {s.toast && (
-          <div role="status" className="queue-note">
-            {s.toast}
-          </div>
-        )}
+        <div role="status" className="queue-note">
+          {s.toast ||
+            (filter.trim()
+              ? 'Clear the filter to drag games.'
+              : order.enabled
+                ? 'Drag the handles to reorder, or click one for move options.'
+                : '')}
+        </div>
         <footer>
           <Button icon="mix" onClick={() => app.setState({ playerSheet: null, mixOpen: true })}>
             Quick mix
@@ -447,23 +647,66 @@ function Deck({ app, rows, focus, choose, inspect }) {
       g = app.game(x.id);
     visible.push({ g, x, n, index });
   }
+  // Reuse moving cards, but re-enter at the edge when a short queue
+  // wraps. A card wrapping from -2 to +2 must not fly through the center.
+  const lastOffsets = useRef(new Map());
+  const centered = rows[focus]?.id;
+  const signature = JSON.stringify(visible.map((v) => v.x.id));
+  useLayoutEffect(() => {
+    const before = lastOffsets.current,
+      after = new Map();
+    const animate = before.size && s.theme.motion && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    for (const el of stage.current.querySelectorAll('.game-case')) {
+      const n = Number(el.dataset.offset),
+        prior = before.get(el);
+      after.set(el, n);
+      if (!animate || n === 0) continue;
+      const wrapped = n * prior < 0 && Math.abs(n - prior) > Math.floor(count / 2);
+      if (prior !== undefined && !wrapped) continue;
+      if (wrapped) for (const a of el.getAnimations()) a.cancel();
+      el.animate(
+        [
+          { opacity: 0, translate: Math.sign(n) * 18 + '% 0' },
+          { opacity: 1, translate: '0 0' },
+        ],
+        { duration: 330, easing: 'cubic-bezier(.18,.79,.23,1)' },
+      );
+    }
+    lastOffsets.current = after;
+  }, [signature, centered, s.theme.motion, count]);
   function move(e) {
     const d = drag.current;
     if (!d || e.pointerId !== d.pid) return;
     const dx = e.clientX - d.x;
+    if (!ignore.current && Math.abs(e.clientY - d.y) > Math.max(8, Math.abs(dx))) {
+      drag.current = null;
+      return;
+    }
     if (Math.abs(dx) > 7 && !ignore.current) {
       ignore.current = true;
       stage.current?.setPointerCapture(e.pointerId);
+      stage.current.dataset.moving = 'true';
     }
-    if (ignore.current) stage.current.style.setProperty('--drag', Math.min(65, Math.max(-65, dx / 2)) + 'px');
+    if (ignore.current) {
+      const distance = d.travel * Math.tanh(dx / d.travel);
+      stage.current.style.setProperty('--drag', distance + 'px');
+    }
   }
   function release(e) {
     const d = drag.current;
     if (!d || e.pointerId !== d.pid) return;
     drag.current = null;
+    delete stage.current.dataset.moving;
     stage.current.style.removeProperty('--drag');
     const dx = d.x - e.clientX;
-    if (e.type === 'pointerup' && Math.abs(dx) > 35) browse(dx > 0 ? 1 : -1);
+    const fast = performance.now() - d.start < 200;
+    if (
+      ignore.current &&
+      e.type === 'pointerup' &&
+      d.game === centered &&
+      Math.abs(dx) > (fast ? 22 : Math.min(55, d.travel * 0.23))
+    )
+      browse(dx > 0 ? 1 : -1);
   }
   return (
     <section
@@ -496,7 +739,16 @@ function Deck({ app, rows, focus, choose, inspect }) {
       onPointerDown={(e) => {
         if (e.button === 0 && e.isPrimary) {
           ignore.current = false;
-          drag.current = { pid: e.pointerId, x: e.clientX };
+          if (count < 2 || e.target.closest('.round-key')) return;
+          const width = stage.current.querySelector('.game-case[aria-current]')?.offsetWidth || 200;
+          drag.current = {
+            pid: e.pointerId,
+            x: e.clientX,
+            y: e.clientY,
+            travel: width * 0.8,
+            start: performance.now(),
+            game: centered,
+          };
         }
       }}
       onClickCapture={(e) => {
@@ -508,6 +760,9 @@ function Deck({ app, rows, focus, choose, inspect }) {
       onPointerMove={move}
       onPointerUp={release}
       onPointerCancel={release}
+      onLostPointerCapture={(e) => {
+        if (e.target === stage.current) release(e);
+      }}
       onDragStart={(e) => e.preventDefault()}
     >
       <div className="case-rack">
@@ -524,6 +779,10 @@ function Deck({ app, rows, focus, choose, inspect }) {
               aria-current={first || undefined}
               aria-label={label}
               title={label}
+              onContextMenu={(e) => {
+                e.preventDefault();
+                app.setState({ coverId: x.id });
+              }}
               onClick={() => (first ? inspect() : choose(x.id))}
             >
               <div className="case-cover">
@@ -560,6 +819,15 @@ function Deck({ app, rows, focus, choose, inspect }) {
           );
         })}
       </div>
+      {count > 0 && (
+        <Round
+          className="cover-edit"
+          icon="picture"
+          size={18}
+          label="Edit cover"
+          onClick={() => app.setState({ coverId: rows[focus].id })}
+        />
+      )}
       {count > 1 && (
         <>
           <Round className="browse-back" icon="left" size={22} label="Browse previous game" onClick={() => browse(-1)} />
@@ -963,6 +1231,36 @@ function Dock({ app, id, open, choose, rows, focus }) {
   );
 }
 
+function Backdrop({ app, id }) {
+  const previous = useRef(id);
+  const [outgoing, setOutgoing] = useState(null);
+  const motion = app.state.theme.motion;
+  useLayoutEffect(() => {
+    const old = previous.current;
+    previous.current = id;
+    if (!old || old === id || !id || !motion || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      setOutgoing(null);
+      return;
+    }
+    setOutgoing(old);
+    const timer = setTimeout(() => setOutgoing(null), 445);
+    return () => clearTimeout(timer);
+  }, [id, motion]);
+  const layers = outgoing && outgoing !== id ? [id, outgoing] : [id];
+  return (
+    <div className="room-wall" aria-hidden="true" data-style={app.state.theme.artStyle}>
+      {layers.map(
+        (key, i) =>
+          key && (
+            <div key={key} className={'wall-art' + (i ? ' leaving' : '')}>
+              <Cover app={app} id={key} />
+            </div>
+          ),
+      )}
+    </div>
+  );
+}
+
 export function PlayRoom({ app }) {
   const s = app.state,
     catalog = app.games(),
@@ -1021,13 +1319,7 @@ export function PlayRoom({ app }) {
   const sub = paused && active ? pauseText(s) : meta.join('  ·  ') || s.catalogueStatus;
   return (
     <div className="play-room">
-      <div className="room-wall" aria-hidden="true" data-style={s.theme.artStyle}>
-        {s.theme.artStyle === 'Game cover' && id && (
-          <div className="wall-art" key={id}>
-            <Cover app={app} id={id} />
-          </div>
-        )}
-      </div>
+      <Backdrop app={app} id={s.theme.artStyle === 'Game cover' ? id : null} />
       <Deck app={app} rows={rows} focus={focus} choose={choose} inspect={inspect} />
       <section className="playing-title" aria-live="polite" aria-atomic="true">
         <h1 key={id} className={title.length > 40 ? 'long-name' : title.length > 22 ? 'mid-name' : ''} title={title}>

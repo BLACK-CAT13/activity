@@ -13,6 +13,8 @@ const { SessionBar, SessionHero, Weekly, Minutes, Budget } = require('./sessions
 const { GameTiles, Detail, History, SavedViews, QuickPlay } = require('./collection.tsx');
 const { noteChanged, recoverNote, span, rotationTime } = require('./studio-model.js');
 const { setShelf } = require('./covers.tsx');
+const { loadCovers } = require('./cover-store.tsx');
+const { CoverEditor } = require('./cover-editor.tsx');
 const { PlayRoom } = require('./player-room.tsx');
 const { Studio, MiniPlayer } = require('./desk.tsx');
 const { Mast, Home } = require('./console.tsx');
@@ -249,6 +251,7 @@ class App extends R.Component {
       steamOpen: false,
       views: storage('activity-views-v1', []),
       detailId: null,
+      coverId: null,
       confirmClear: false,
       queuePending: false,
       editDashboard: false,
@@ -296,6 +299,7 @@ class App extends R.Component {
     }
   }
   componentDidMount() {
+    loadCovers().catch(() => this.toast('Saved covers are unavailable. Check local storage.'));
     if (live) {
       this.receive = (e) => {
         let m = e.data;
@@ -316,6 +320,7 @@ class App extends R.Component {
             selected: s.selected.filter((id) => byId.has(id)),
             randomPreview: null,
             detailId: byId.has(s.detailId) ? s.detailId : null,
+            coverId: byId.has(s.coverId) ? s.coverId : null,
           }));
           this.setState({ metadataStatus: m.metadataStatus || '', chartUtc: m.chartUtc || '' });
         } else if (m.type === 'state') {
@@ -573,6 +578,7 @@ class App extends R.Component {
       board: false,
       editDashboard: false,
       detailId: null,
+      coverId: null,
       confirmClear: false,
       drag: null,
       randomOpen: false,
@@ -2264,6 +2270,9 @@ class App extends R.Component {
           </div>
         </div>
         {s.detailId && byId.has(s.detailId) && <Detail app={this} g={game(s.detailId)} />}
+        {s.coverId && byId.has(s.coverId) && (
+          <CoverEditor key={s.coverId} app={this} game={game(s.coverId)} close={() => this.setState({ coverId: null })} />
+        )}
         {s.mixOpen && <QuickMix app={this} />}
         {s.appearance && (
           <Fragment>

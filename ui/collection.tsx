@@ -28,6 +28,14 @@ function Detail({ app, g }) {
       <div className="detail-sheet">
         <div className="detail-cover">
           <Art id={g.id} />
+          <button
+            className="icon-btn glass detail-edit-cover"
+            aria-label="Edit cover"
+            title="Edit cover"
+            onClick={() => app.setState({ coverId: g.id })}
+          >
+            <Icon name="picture" />
+          </button>
           <button className="icon-btn glass" aria-label="Close details" onClick={close}>
             <Icon name="close" />
           </button>

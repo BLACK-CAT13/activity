@@ -1,6 +1,6 @@
 {
   "name": "activity-ui",
-  "version": "7.0.0-preview.5",
+  "version": "7.0.0-preview.6",
   "private": true,
   "scripts": {
     "build": "node fonts.cjs && esbuild entry.tsx --bundle --minify --platform=browser --target=chrome120 --outfile=bundle.js --legal-comments=inline"

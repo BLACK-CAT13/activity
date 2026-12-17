@@ -41,8 +41,8 @@ function renderPreview(ui = path.resolve(__dirname, '../ui')) {
   const hash = createHash('sha256').update(script).digest('base64');
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-${hash}'; style-src 'unsafe-inline'; font-src data:; img-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'">
-<title>Activity 7 · Player preview 5</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-${hash}'; style-src 'unsafe-inline'; font-src data:; img-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<title>Activity 7 · Player preview 6</title>
 <style>${style}</style>
 <style>
 html,body{overflow:hidden}
@@ -57,7 +57,7 @@ body{--sample-strip:32px}
 @media(max-width:680px){.sample-bar{gap:8px;font-size:10px}.sample-bar b{display:none}}
 </style></head>
 <body>
-<div class="sample-bar"><b>Activity 7 · Preview 5</b><span>Simulated data · No games launch · Use sample notes only</span><button id="swap-sample" title="Replace the sample session and reset the demo queue">Load solo sample</button></div>
+<div class="sample-bar"><b>Activity 7 · Preview 6</b><span>Simulated data · No games launch · Use sample notes only</span><button id="swap-sample" title="Replace the sample session and reset the demo queue">Load solo sample</button></div>
 <div id="root"></div>
 <script>${script}</script>
 <template id="inter-license">${license('Inter')}</template>

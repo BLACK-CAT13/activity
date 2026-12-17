@@ -59,19 +59,22 @@ function illustration(g) {
   const group = genreSets.find(([kind]) => kind.test(g.genre || ''))?.[1];
   return group ? group[h % group.length] : h % 32;
 }
-let shelf = new Map();
+let shelf = new Map(),
+  keys = new Map();
+export const coverKey = (id) => keys.get(id) || String(id);
 export function setShelf(games) {
   shelf = new Map(games.map((g) => [g.id, illustration(g)]));
+  keys = new Map(games.map((g) => [g.id, String(g.appId || g.id)]));
 }
-export function IllustratedCover({ game }) {
+export function IllustratedCover({ id, index, className = '' }) {
   return (
-    <div className="art placeholder illustrated" aria-hidden="true">
-      <Sleeve id={game.id} seed={0} />
+    <div className={'art placeholder illustrated ' + className} aria-hidden="true">
+      <Sleeve id={id} index={index} seed={0} />
     </div>
   );
 }
-export function Sleeve({ id, seed }) {
-  const n = shelf.get(id);
+export function Sleeve({ id, seed, index }) {
+  const n = index ?? shelf.get(id);
   const i = n >= 0 ? n : seed % 32,
     cell = i % 16;
   return (

@@ -211,6 +211,27 @@ internal sealed partial class MainWindow {
             if(await browser.ExecuteScriptAsync("(()=>{const sleeve=document.querySelector('.game-case[aria-current] .illustrated .sleeve');const dock=document.querySelector('.player-dock')?.getBoundingClientRect();return !!sleeve && sleeve.dataset.cover===document.querySelector('.room-wall .sleeve')?.dataset.cover && !!document.querySelector('.appearance-player [aria-pressed=true]') && dock.width>=Math.min(innerWidth*.73, innerHeight*1.49)})()")!="true")throw new IOException("Player cover, backdrop or dock mismatch.");
             await browser.ExecuteScriptAsync("document.querySelector('[aria-label=\"Close appearance\"]').click()");
             await Task.Delay(100);
+            // Exercise the published controls and local IndexedDB store in the isolated WebView profile.
+            await browser.ExecuteScriptAsync("document.querySelector('.cover-edit').click()");
+            for(int i=0;i<40 && await browser.ExecuteScriptAsync("document.querySelectorAll('.cover-options button').length===32")!="true";i++)await Task.Delay(75);
+            if(await browser.ExecuteScriptAsync("document.querySelectorAll('.cover-options button').length===32")!="true")throw new IOException("Cover choices unavailable.");
+            await browser.ExecuteScriptAsync("document.querySelectorAll('.cover-options button')[16].click()");
+            await Task.Delay(100);
+            await browser.ExecuteScriptAsync("document.querySelector('.desk-sheet footer .primary').click()");
+            for(int i=0;i<40 && await browser.ExecuteScriptAsync("!document.querySelector('.cover-composer')")!="true";i++)await Task.Delay(75);
+            if(await browser.ExecuteScriptAsync("Boolean(!document.querySelector('.cover-composer') && document.querySelector('.game-case[aria-current] [data-cover=\"16\"]') && document.querySelector('.room-wall [data-cover=\"16\"]'))")!="true")throw new IOException("Saving the cover did not update the selected card and backdrop.");
+            await browser.ExecuteScriptAsync("document.querySelector('[aria-label=\"Open play queue\"]').click()");
+            await Task.Delay(150);
+            await browser.ExecuteScriptAsync("document.querySelector('.play-list .line-grip').click()");
+            await Task.Delay(120);
+            await browser.ExecuteScriptAsync("document.querySelector('.line-moves button:last-child').click()");
+            await Task.Delay(220);
+            if(((GameRule)window.queue.Items[0]).Id!="102")throw new IOException("Player queue did not move the first item to the end.");
+            await browser.ExecuteScriptAsync("document.querySelector('.lineup-info [aria-label=\"Undo\"]').click()");
+            await Task.Delay(220);
+            if(((GameRule)window.queue.Items[0]).Id!="101" || !((GameRule)window.queue.Items[0]).DurationLocked)throw new IOException("Player queue undo lost the original order or lock.");
+            await browser.ExecuteScriptAsync("document.querySelector('[aria-label=\"Close dialog\"]').click()");
+            await Task.Delay(120);
             await browser.ExecuteScriptAsync("document.querySelector('[aria-label=\"Rotation\"]').click()");
             await Task.Delay(200);
             if(await browser.ExecuteScriptAsync("document.querySelectorAll('.tape .clip').length===2")!="true")throw new IOException("Missing visual timeline.");
@@ -263,7 +284,7 @@ internal sealed partial class MainWindow {
             await browser.ExecuteScriptAsync("document.querySelector('[aria-label=\"Expand player\"]').click()");
             await Task.Delay(350);
             if(window.miniPlayer || window.Size!=originalSize || window.TopMost!=wasPinned || window.queue.Items.Count!=3)throw new IOException("Window or queue was not restored.");
-            result="PASS: Actual WebView2 player, navigation, preview preset, cover and dock, selected start, unknown ID rejection, Studio, Theater, mini player, unpin/restore, insertion, redo, stale rejection, timeline, timed mix, atomic undo, duplicate rejection, rotation start/stop command and plan construction (no worker launched), profiles, consecutive distinct notes, editing and Save as new, plus existing dashboard/theme tests.";exit=0;
+            result="PASS: Actual WebView2 player, navigation, preview preset, cover save, dock, Player queue move and undo, selected start, unknown ID rejection, Studio, Theater, mini player, unpin/restore, insertion, redo, stale rejection, timeline, timed mix, atomic undo, duplicate rejection, rotation start/stop command and plan construction (no worker launched), profiles, consecutive distinct notes, editing and Save as new, plus existing dashboard/theme tests.";exit=0;
         }catch(Exception ex){result="FAIL: "+ex.Message;}finally{window.Close();}};Application.Run(window);}File.WriteAllText(report,result+Environment.NewLine);return exit;}
     private void SendNotes(string message=null,string savedId=null){try{PostWeb(new{type="notes",notes=NotesStore.Read(),message,savedId});}catch(Exception ex){PostWeb(new{type="notesError",message=ex.Message});}}
     private void PostWeb(object msg){if(!webReady||closing||web==null||web.CoreWebView2==null)return;try{web.CoreWebView2.PostWebMessageAsJson(wire.Serialize(msg));}catch(Exception ex){LocalStore.Log("web-message-error",ex.Message);}}
