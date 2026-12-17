@@ -178,6 +178,16 @@ class App extends R.Component {
         patch.queueSelected = s.queueSelected.filter((id) => available.has(id));
         if (state.queueRevision !== s.queueRevision || state.activeQueueId !== s.activeQueueId) patch.confirmClear = false;
       }
+      // A completed start or stop advances the host revision even if a
+      // worker never became active. Don't leave the queue waiting forever.
+      // Partial clock updates and repeated snapshots can't acknowledge it.
+      if (
+        s.startPending &&
+        state.running === false &&
+        Number.isInteger(state.queueRevision) &&
+        state.queueRevision !== s.queueRevision
+      )
+        patch.startPending = false;
       if (state.running && !s.running && s.startPending)
         Object.assign(patch, { startPending: false, page: 'Overview', board: false, homeShelf: 'queue', detailId: null });
       return patch;

@@ -40,7 +40,12 @@ internal sealed partial class MainWindow {
         } catch(Exception ex){webStartupError=ex.Message;LocalStore.Log("webview-start-error",ex.Message);if(LocalStore.TestMode)return;MessageBox.Show(this,"The modern interface could not start. Install or repair the Microsoft Edge WebView2 Runtime and retry.\n\n"+ex.Message,"Activity",MessageBoxButtons.OK,MessageBoxIcon.Error);Close();}
     }
     internal static int RunWebSmoke(string report){int exit=1;string result="WebView2 startup did not complete.";using(var window=new MainWindow()){
-        window.Shown+=async delegate {try {for(int i=0;i<100&&!window.webReady&&window.webStartupError.Length==0;i++)await Task.Delay(250);if(!window.webReady)throw new IOException(window.webStartupError.Length>0?window.webStartupError:"WebView2 ready handshake timed out.");
+        window.Shown+=async delegate {try {
+            // A cold WebView runs on a newly created profile. Keep the overall
+            // smoke-test deadline and require the real bridge handshake.
+            for(int i=0;i<240&&!window.webReady&&window.webStartupError.Length==0;i++)await Task.Delay(250);
+            if(!window.webReady)throw new IOException(window.webStartupError.Length>0?window.webStartupError:
+                (window.web?.CoreWebView2==null?"WebView2 runtime initialization timed out.":"WebView2 ready handshake timed out after runtime initialization."));
             var browser=window.web.CoreWebView2;
             if(await browser.ExecuteScriptAsync("Boolean(document.querySelector('.play-room h1') && document.querySelector('.collection-stage') && document.querySelector('.player-dock'))")!="true")throw new IOException("Player did not render.");
             if(await browser.ExecuteScriptAsync("(()=>{const tabs=[...document.querySelectorAll('.dest-main button span')];return document.querySelector('.room-wall')?.dataset.style==='Game cover' && tabs.length===5 && (innerWidth<=820 || tabs.every(t=>t.getBoundingClientRect().width>0))})()")!="true")throw new IOException("Default Player background or navigation mismatch.");
@@ -222,6 +227,7 @@ internal sealed partial class MainWindow {
             if(await browser.ExecuteScriptAsync("Boolean(!document.querySelector('.cover-composer') && document.querySelector('.game-case[aria-current] [data-cover=\"16\"]') && document.querySelector('.room-wall [data-cover=\"16\"]'))")!="true")throw new IOException("Saving the cover did not update the selected card and backdrop.");
             await browser.ExecuteScriptAsync("document.querySelector('[aria-label=\"Open play queue\"]').click()");
             await Task.Delay(150);
+            if(await browser.ExecuteScriptAsync("Boolean(document.querySelector('.play-list .line-grip:enabled'))")!="true")throw new IOException("Player queue controls stayed disabled after rotation stop.");
             await browser.ExecuteScriptAsync("document.querySelector('.play-list .line-grip').click()");
             await Task.Delay(120);
             await browser.ExecuteScriptAsync("document.querySelector('.line-moves button:last-child').click()");

@@ -45,6 +45,29 @@ const ui = path.resolve(process.argv[2] || path.join(__dirname, '../ui'));
     await p.addInitScript({ path: path.resolve(__dirname, 'desktop-fixture.js') });
     await p.goto(pathToFileURL(path.join(ui, 'index.html')).href);
     await btn('Start rotation').waitFor();
+    // The host can report that a start has settled before a worker becomes
+    // active. Reproduce the Windows smoke path, including the subsequent stop.
+    await p.evaluate(() => {
+      const bridge = window.chrome.webview,
+        original = bridge.postMessage;
+      bridge.postMessage = (m) => {
+        if (m.op !== 'rotate') return original(m);
+        bridge.postMessage = original;
+        fixture.s.queueRevision++;
+        fixture.s.rotation = true;
+        fixture.s.activeQueueId = fixture.s.queue[0].id;
+        fixture.state();
+      };
+    });
+    await click('Rotation');
+    await click('Start rotation');
+    await btn('View session').waitFor();
+    await p.evaluate(() => window.chrome.webview.postMessage({ op: 'stop' }));
+    await btn('Start rotation').waitFor();
+    await click('Overview');
+    await click('Open play queue');
+    assert(await btn('Reorder Elden Ring').isEnabled(), 'stopped start must release queue controls');
+    await click('Close dialog');
     assert.equal(await art(), '0');
     await open();
     assert.equal(await p.locator('.cover-options button').count(), 32);
