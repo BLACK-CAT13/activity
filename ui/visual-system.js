@@ -42,6 +42,7 @@ function safeColor(h, s, l, surfaces, minimum = 4.5) {
   return rgb(c);
 }
 const presets = [
+  { name: 'Lime', mode: 'Dark', hue: 82, surfaceHue: 225, tint: 0, cardTint: 0 },
   { name: 'Clean light', mode: 'Light', hue: 224, surfaceHue: 220, tint: 12, cardTint: 8 },
   { name: 'Soft rose', mode: 'Light', hue: 330, surfaceHue: 330, tint: 48, cardTint: 45 },
   { name: 'Slate blue', mode: 'Dark', hue: 210, surfaceHue: 220, tint: 35, cardTint: 35 },
@@ -55,9 +56,9 @@ function themeVars(t, dark) {
     ti = clamp(Number(t.tint) || 0, 0, 100) / 100,
     ct = clamp(Number(t.linkTint ? t.tint : t.cardTint) || 0, 0, 100) / 100,
     oled = t.mode === 'OLED';
-  const base = parse(dark ? (oled ? '#000000' : '#080b0f') : '#f5f6f8'),
-    panel = parse(dark ? (oled ? '#0b0b0e' : '#13181e') : '#ffffff'),
-    raised = parse(dark ? (oled ? '#16161b' : '#20262e') : '#f0f2f5');
+  const base = parse(dark ? (oled ? '#000000' : '#0e0f12') : '#f5f6f8'),
+    panel = parse(dark ? (oled ? '#0b0b0e' : '#181a1e') : '#ffffff'),
+    raised = parse(dark ? (oled ? '#16161b' : '#24262b') : '#f0f2f5');
   const tint = hsl(sh, dark ? 0.38 : 0.52, dark ? 0.2 : 0.8);
   const canvas = mix(base, tint, ti * (oled ? 0.18 : 0.36)),
     surface = mix(panel, tint, ct * (oled ? 0.25 : 0.48)),
@@ -65,7 +66,7 @@ function themeVars(t, dark) {
   const surfaces = [canvas, surface, soft];
   const accentSoft = mix(surface, hsl(h, 0.55, dark ? 0.54 : 0.6), dark ? 0.2 : 0.14),
     accent = safeColor(h, 0.92, dark ? 0.68 : 0.36, [...surfaces, accentSoft]),
-    solid = hsl(h, dark ? 1 : 0.76, dark ? 0.64 : 0.43),
+    solid = hsl(h, dark ? 0.94 : 0.76, dark ? 0.7 : 0.43),
     on = ratio(solid, [1, 1, 1]) >= ratio(solid, [0, 0, 0]) ? '#ffffff' : '#000000';
   const muted = safeColor(sh, 0.1, dark ? 0.71 : 0.4, surfaces);
   const palette =

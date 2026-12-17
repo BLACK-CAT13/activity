@@ -25,6 +25,7 @@ const path = require('node:path'),
     const click = (n) => button(n).click();
     const label = (n) => p.getByLabel(n, { exact: true });
     const key = async (n) => p.keyboard.press(n);
+    await click('Theater');
     await button('Start rotation').waitFor();
     await click('Start rotation');
     await click('Focus mode');
@@ -122,6 +123,7 @@ const path = require('node:path'),
     await label('Search settings').fill('theme');
     check((await p.locator('.settings-grid .panel').count()) === 1, 'settings filter');
     await click('Overview');
+    await click('Theater');
     await click('Appearance');
     await click('Game cover');
     await click('Done');

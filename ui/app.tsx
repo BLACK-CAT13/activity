@@ -13,6 +13,7 @@ const { SessionBar, SessionHero, Weekly, Minutes, Budget } = require('./sessions
 const { GameTiles, Detail, History, SavedViews, QuickPlay } = require('./collection.tsx');
 const { noteChanged, recoverNote, span, rotationTime } = require('./studio-model.js');
 const { setShelf } = require('./covers.tsx');
+const { Studio, MiniPlayer } = require('./desk.tsx');
 const { Mast, Home } = require('./console.tsx');
 const { Ribbon, QuickMix, QueueTray } = require('./planner.tsx');
 const draftKey = live ? 'activity-note-draft-v1' : 'activity-demo-draft-v1';
@@ -48,7 +49,8 @@ const types = ['Free to play', 'Single-player', 'Multiplayer', 'Installed (Steam
 
 const defaults = {
   mode: 'Dark',
-  hue: 16,
+  hue: 82,
+  artStyle: 'Game cover',
   tint: 0,
   cardTint: 0,
   linkTint: true,
@@ -293,7 +295,7 @@ class App extends R.Component {
         } else if (m.type === 'queueResult') {
           this.setState({
             queuePending: false,
-            ...(m.op === 'mix' ? { mixOpen: false, page: 'Overview', board: false, homeShelf: 'queue' } : {}),
+            ...(m.op === 'mix' ? { mixOpen: false, mixSeed: null, page: 'Overview', board: false, homeShelf: 'queue' } : {}),
             ...(m.op === 'addMany' ? { selected: [], randomOpen: false, randomPreview: null } : {}),
           });
           this.toast(
@@ -302,7 +304,7 @@ class App extends R.Component {
               : m.op === 'mix'
                 ? 'Mix added to the queue'
                 : m.op === 'fitQueue'
-                  ? 'Budget applied. Undo is available in Rotation.'
+                  ? 'Timing updated. You can undo this change.'
                   : 'Added to rotation queue',
           );
         } else if (m.type === 'profileResult') {
@@ -341,7 +343,7 @@ class App extends R.Component {
           this.setState({ notesReady: false, notePending: false, notesError: m.message });
           this.toast(m.message);
         } else if (m.type === 'windowState') {
-          this.setState({ windowMaximized: !!m.maximized });
+          this.setState({ windowMaximized: !!m.maximized, mini: !!m.mini, miniPinned: !!m.pinned });
         } else if (m.type === 'resources') {
           this.setState((s) => ({ resourceSample: m.sample, resourceHistory: [...s.resourceHistory, m.sample].slice(-3600) }));
         } else if (m.type === 'art') {
@@ -540,6 +542,7 @@ class App extends R.Component {
   go = (page) =>
     this.setState({
       page,
+      theater: false,
       board: false,
       editDashboard: false,
       detailId: null,
@@ -1566,6 +1569,9 @@ class App extends R.Component {
               >
                 Shuffle upcoming
               </Button>
+              <Button icon="redo" disabled={!s.canRedo} onClick={() => post('redo')}>
+                Redo
+              </Button>
               <Button icon="undo" disabled={!s.canUndo} onClick={() => post('undo')}>
                 Undo
               </Button>
@@ -2130,14 +2136,19 @@ class App extends R.Component {
       ct = (t.linkTint ? t.tint : t.cardTint) / 100,
       sh = t.surfaceHue == null ? h : t.surfaceHue;
     let vars = themeVars(t, dark);
+    const atHome = s.page === 'Overview' && !s.board,
+      theater = atHome && s.theater;
     return (
       <div
-        data-screen={s.page === 'Overview' && !s.board ? 'home' : s.page}
+        data-screen={atHome ? (theater ? 'home' : 'studio') : s.page}
+        data-compact={s.sidebarMini || undefined}
+        data-mini={s.mini || undefined}
         className={'shell ' + (dark ? 'dark ' : 'light ') + (t.motion ? '' : 'no-motion')}
         style={vars}
       >
         <Mast app={this} nav={nav} draft={noteChanged(s.noteDraft, s.notes)} />
-        <div className="workspace">
+        {s.mini && <MiniPlayer app={this} />}
+        <div className="workspace" inert={!!s.mini}>
           <div className="stage">
             {(s.saveError || s.cleanupBlocked) && (
               <div className="attention" role="alert">
@@ -2146,7 +2157,7 @@ class App extends R.Component {
               </div>
             )}
             <main
-              key={s.page + (s.board ? '-board' : '')}
+              key={s.page + (s.board ? '-board' : theater ? '-theater' : '')}
               data-page={s.page}
               className="main"
               onScroll={(e) => e.currentTarget.closest('.shell').classList.toggle('passed', e.currentTarget.scrollTop > 22)}
@@ -2154,8 +2165,10 @@ class App extends R.Component {
               {s.page === 'Overview' ? (
                 s.board ? (
                   this.overview()
-                ) : (
+                ) : theater ? (
                   <Home app={this} />
+                ) : (
+                  <Studio app={this} />
                 )
               ) : s.page === 'Library' ? (
                 this.library()

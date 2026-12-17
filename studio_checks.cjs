@@ -64,3 +64,47 @@ assert.equal(recoverNote(edit, []).id, '');
 assert.equal(recoverNote(edit, [{ ...note, updatedUtc: 'later' }]).id, '');
 assert.equal(recoverNote({ ...edit, kind: 'Unknown' }, [note]), null);
 console.log('PASS ' + plans + ' time budgets plus clock, history and draft recovery checks');
+
+const { estimate, planUntil, wallTime, dropIndex } = require('./ui/schedule');
+const startTime = new Date(2026, 11, 17, 23, 50, 15);
+const planState = {
+  rotation: true,
+  activeQueueId: 'b',
+  remaining: 10 * 60 + 20,
+  queue: [
+    { id: 'a', minutes: 60 },
+    { id: 'b', minutes: 30 },
+    { id: 'c', minutes: 24, locked: true },
+    { id: 'd', minutes: 40 },
+    { id: 'e', minutes: 60 },
+  ],
+};
+const preview = estimate(planState, startTime);
+assert.equal(preview.current, 1);
+assert.equal(preview.starts[1], null);
+assert.equal(wallTime(preview.starts[2]), '00:00');
+assert.equal(preview.starts[2].getDate(), 18);
+assert.equal(preview.end - startTime, preview.rest * 1000);
+assert.equal(preview.rest, 134 * 60 + 20);
+const target = planUntil(planState, '2026-12-18', '01:00', startTime);
+assert.equal(target.minutes, 59);
+assert.deepEqual(
+  target.entries.map((x) => x.minutes),
+  [24, 18, 17],
+);
+assert.equal(planState.queue[3].minutes, 40);
+assert(planUntil(planState, '2026-12-17', '01:00', startTime).error);
+assert(planUntil(planState, '2026-12-18', '00:26', startTime).error);
+assert(planUntil(planState, '2026-12-18', '00:27', startTime).valid);
+assert(planUntil(planState, '2026-12-32', '03:15', startTime).error);
+assert(planUntil(planState, '2026-12-19', '', startTime).error);
+assert(planUntil({ ...planState, activeQueueId: 'e' }, '2026-12-19', '01:00', startTime).error);
+assert.equal(dropIndex(0, -1, 0), 0);
+assert.equal(dropIndex(5, 1, 1), -1);
+assert.equal(dropIndex(5, 1, 2), 2);
+assert.equal(dropIndex(5, 1, 5, 2), 4);
+assert.equal(dropIndex(5, 1, 2, 4), 2);
+assert.equal(dropIndex(5, 1, 3, 2), -1);
+assert.equal(dropIndex(5, 1, 4, 1), -1);
+assert.equal(dropIndex(5, 1, 6), -1);
+console.log('PASS wall-clock planning, protected durations, midnight rollover and queue drop boundaries');

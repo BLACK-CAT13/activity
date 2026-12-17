@@ -5,7 +5,7 @@ import { fuzzyScore } from './fuzzy';
 import { Minutes } from './sessions';
 
 const labels = ['All games', 'Favorites', 'Recent', 'Installed', 'Unplayed', 'Confirmed'];
-function poolFor(app, source) {
+export function poolFor(app, source) {
   const s = app.state;
   const queued = new Set(s.queue.map((x) => app.appId(x.id)));
   const history = new Set(s.records.map((x) => x.appId || x.id));
@@ -45,15 +45,15 @@ function sample(pool, count, retain = []) {
 export function QuickMix({ app }) {
   const s = app.state,
     ref = useRef(null);
-  const [source, setSource] = useState('All games'),
-    [minutes, setMinutes] = useState('120');
+  const [source, setSource] = useState(s.mixSeed?.source || 'All games'),
+    [minutes, setMinutes] = useState(String(s.mixSeed?.minutes || 120));
   const pool = useMemo(() => poolFor(app, source), [source, s.queue, s.favorites, s.records, app.games()]);
   const max = Math.max(0, Math.min(12, pool.length, 1000 - s.queue.length));
-  const [choices, setChoices] = useState(() => sample(pool, Math.min(max, 4)));
+  const [choices, setChoices] = useState(() => s.mixSeed?.games || sample(pool, Math.min(max, 4)));
   const [pins, setPins] = useState([]);
   const [error, setError] = useState('');
   const close = () => {
-    if (!app.state.queuePending) app.setState({ mixOpen: false });
+    if (!app.state.queuePending) app.setState({ mixOpen: false, mixSeed: null });
   };
   useEffect(() => {
     const dlg = ref.current;
@@ -88,6 +88,7 @@ export function QuickMix({ app }) {
     } else
       app.setState({
         mixOpen: false,
+        mixSeed: null,
         queue: [...s.queue, ...plan.entries.map((g) => ({ id: g.id, minutes: g.minutes }))],
         page: 'Overview',
         homeShelf: 'queue',

@@ -1,4 +1,4 @@
-# Activity 7 · Windows preview
+# Activity 7 · Studio preview 3
 
 Activity manages local activity sessions and timed rotations on Windows x64. The desktop application uses React inside WebView2, a self-contained .NET 10 host, and the existing .NET Framework worker. Compatibility is recorded manually. Session time reflects local worker segments.
 
@@ -12,14 +12,16 @@ The preview does not enroll your machine in a new channel. The import scripts an
 
 ## What to explore
 
-- **Home** puts playback, the live queue and resource readings together. Drag future games to reorder. Click a queued game to adjust the duration or put it next. Click the timer to switch elapsed and remaining time. Focus mode expands the clock. The original customizable widgets are under My dashboard.
+- **Studio** keeps the player, library and queue in one window. Drag a cover between upcoming games, use **+** to append it or choose **Play next**. The checkmark on a cover locates that game in the queue. Click a row to edit, lock or move it. Use the divider to resize the queue, then double-click to reset. My dashboard retains your custom widgets.
+- **Finish by** distributes whole minutes between upcoming games while protecting the current timer and locked entries. Review the plan before applying it. Pauses and worker transitions can change the estimated end. Repeat continues into the next cycle. Undo and redo keep up to 20 queue edits in memory. New edits clear redo and a new rotation clears both stacks.
+- **Theater** expands the current game with a horizontal queue and a focus view. Press Escape to leave focus, then again to return to Studio. **Mini** shrinks the existing window to a movable player with optional always-on-top. Expand it to return to your previous workspace. The three views share playback and queue state.
 - **Library** shows a browsable cover wall or dense list. Drop a cover into the queue tray, then open the tray to remove upcoming games without leaving the library. The plus button works without dragging. Filters, saved views, game rules, compatibility observations and Steam tools are available here. Offline illustrations are placeholders when artwork is unavailable.
-- **Quick mix** on Home, Library or Rotation picks up to 12 distinct titles from one source. Pin picks to keep them when reshuffling. Enter the total minutes for the new titles. Locked or queued games are left alone and failed titles are excluded. Adding the mix is a single undoable operation.
+- **Quick mix** on Studio, Theater, Library or Rotation picks up to 12 distinct titles from one source. Pin picks to keep them when reshuffling. Enter the total minutes for the new titles. Locked or queued games are left alone and failed titles are excluded. Adding the mix is a single undoable operation.
 - **Rotation** shows the order and start offsets for a single cycle. Drag upcoming clips into a new order or drag their right edges in five-minute increments. Hold Shift for single minutes, or edit the numeric field below. Short clips have a minimum display width. Search for additions right in the timeline. Fit to time includes locked durations in the budget and distributes the remainder among unlocked games. During a run it applies to upcoming games. Random duration settings can change the next cycle. The estimated finish assumes continuous running.
 - **History** groups up to 5,000 local records by start date. Choose a bar to narrow the records and JSON export to that day. History uses the full duration of completed segments starting within the period. The dashboard clips segments to each local day.
 - **Resources** lets you hide individual traces or inspect one sample across CPU, RAM, GPU and VRAM. Baselines, ranges, peak and average data are available on the same page. Readings depend on device sensors and drivers.
 - **Notes** can insert the current game and elapsed time. Draft recovery preserves existing notes when a recovered copy conflicts. Use Add note or Save as new to create separate entries.
-- **Settings** supports search. Use the palette to switch Home artwork between Summit, Game cover and Minimal. The session status menu includes diagnostics and compact navigation.
+- **Settings** supports search. Use the palette to switch player artwork between Summit, Game cover and Minimal. The session status menu includes diagnostics and compact navigation.
 
 ## Verification
 

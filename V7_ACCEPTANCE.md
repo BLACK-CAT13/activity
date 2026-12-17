@@ -8,10 +8,10 @@ This branch targets develop. Release manifests and the native worker are unchang
 | --- | --- |
 | Frontend | Clean locked npm install and optimized React bundle. Inter and Space Grotesk Latin and Latin Extended files and their licenses are packaged locally. |
 | Models | 4,340 budget cases plus time formatting, history, draft conflict recovery, search, profile and theme checks. |
-| Chromium | 78 browser checks and 45 interaction checks with an isolated fixture. The layout suite includes 840×580 and 980×680 at 120% text, 1360×870 and 1920×1080. Home control collisions were checked across eight sizes up to 2560×1080. Four monitor modes also checked across widget widths at four window sizes. |
+| Chromium | 78 browser checks, 45 interaction checks and 51 Studio checks with an isolated fixture. The layout suite includes 840×580 and 980×680 at 120% text, 1360×870 and 1920×1080. Studio controls were checked at nine sizes from 840×580 to 2560×1440 plus 428×164 for Mini. Theater control collisions were checked across eight sizes up to 2560×1080. Four monitor modes also checked across widget widths at four window sizes. |
 | Portable C# | Isolated runs of the platform-independent methods covering live plan edits, budgets, path matching, Steam parsing fixtures, atomic notes, profiles, SQLite migration, recovery and rollback reconciliation. |
 | Windows target | The unchanged worker was cross-compiled with Framework 4.8 references. The .NET 10 host built with the NuGet lock and published for self-contained Windows x64. |
-| Windows CI | See the run for the head commit. The workflow runs Build.ps1 on Windows, including an isolated two-worker rotation, live budget edit, manual pause and resume, switch, cleanup and the real WebView2 smoke test. The WebView2 test uses a plan without a worker. It also checks Home, timeline rendering, timed mix allocation, undo and duplicate rejection. The separate native test launches neutral workers. The package step depends on successful tests. |
+| Windows CI | See the run for the head commit. The workflow runs Build.ps1 on Windows, including an isolated two-worker rotation, live budget edit, manual pause and resume, switch, cleanup and the real WebView2 smoke test. The WebView2 test uses a plan without a worker. It also checks Studio, Theater, Mini, pin state and size restoration, timeline rendering, timed mix allocation, positioned insertion, undo, redo, stale drops and duplicate rejection. The separate native test launches neutral workers. The package step depends on successful tests. |
 
 Run the browser checks from the repository root with Playwright installed for Node and a Chromium browser available. Set the CHROMIUM_PATH environment variable for a custom executable.
 
@@ -24,6 +24,7 @@ node visual_checks.cjs
 node studio_checks.cjs
 node tests/browser.cjs
 node tests/interaction.cjs
+node tests/studio.cjs
 ```
 
 The fixture lives under tests and is excluded from the Windows build. The older Python browser scripts target historical standalone prototypes.
@@ -32,6 +33,7 @@ The fixture lives under tests and is excluded from the Windows build. The older 
 
 - [ ] Test an existing profile after making a backup. Verify appearance, dashboard layouts, favorites, saved queues, note drafts, local history and restart persistence.
 - [ ] Run a two-game rotation. Confirm duration entry can be cleared without switching games. Apply a budget, undo, advance, pause, resume, clear upcoming games and verify worker cleanup. Check elapsed time while editing unrelated entries.
+- [ ] Move the Mini window between monitors, unpin it, switch tracks and expand. Repeat from maximized and native frame modes.
 - [ ] Check tray and title bar behavior, minimize, restore, DPI changes, sleep and resume. Compare sensor readings and resource overhead on the target PC.
 - [ ] Test the live catalogue, artwork, Steam scans and metadata. Check failures with the network disconnected. Verify monitoring with a real game and the desktop client present and absent.
 - [ ] Verify recognition independently. The local worker, elapsed time and monitor readings do not establish gameplay or Discord recognition.

@@ -27,6 +27,7 @@ const path = require('node:path'),
     const state = () => page.evaluate(() => fixture.s);
     const field = async (name, value) => label(name).fill(String(value));
     const waitFor = async (f) => page.waitForFunction(f);
+    await click('Theater');
     await page.getByText('Up first', { exact: true }).waitFor();
     check((await page.locator('.album').count()) === 6, 'home rail');
     await click('My dashboard');
@@ -190,6 +191,7 @@ const path = require('node:path'),
       fixture.state();
     });
     await click('Overview');
+    await click('Theater');
     check(
       (await page.getByText('Start here', { exact: true }).isVisible()) && (await page.locator('.album').count()) > 0,
       'empty queue suggestions',

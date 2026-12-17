@@ -92,7 +92,7 @@
       labels: days.map((_, i) => date(6 - i).toLocaleDateString('en', { weekday: 'short' })),
     },
     settings: { tray: true, real: true, recovery: true, discord: false },
-    appVersion: '7.0.0-preview.2',
+    appVersion: '7.0.0-preview.3',
     catalogueStatus: 'Sample catalogue',
     defaultMinutes: 60,
     metadataStatus: 'Illustrative store data',
@@ -118,7 +118,8 @@
   };
   const preview = !!window.activityDemo;
   const profiles = new Map([['Evening', { queue: initial.slice(0, 4), repeat: false, defaultMinutes: 45 }]]);
-  const undo = [],
+  const redo = [],
+    undo = [],
     requests = [];
   let notes = [],
     seq = 0,
@@ -138,7 +139,9 @@
       random: p.randomDurations || false,
       titles: p.queue.slice(0, 5).map((q) => byId(q.id).name),
     }));
-    s.canUndo = undo.length > 0;
+    const canRestore = (stack) => stack.length > 0 && (!s.rotation || stack.at(-1).queue[current()]?.id === s.activeQueueId);
+    s.canUndo = canRestore(undo);
+    s.canRedo = canRestore(redo);
     send('state', { state: s });
   };
   const snap = () =>
@@ -182,6 +185,7 @@
       remaining: null,
     });
   const next = () => {
+    s.queueRevision++;
     const i = current() + 1;
     if (i < s.queue.length || (s.repeat && s.queue.length > 1)) start(s.queue[i % s.queue.length].id, true);
     else stop(true);
@@ -209,7 +213,30 @@
       return;
     }
     if (op === 'windowTheme') return;
-    if (op === 'windowCommand' && m.action === 'drag') return;
+    if (op === 'windowCommand') {
+      if (m.action === 'mini') {
+        s.mini = true;
+        s.pinned = true;
+      }
+      if (m.action === 'expand') {
+        s.mini = false;
+        s.pinned = false;
+      }
+      if (m.action === 'pin') s.pinned = !s.pinned;
+      send('windowState', { mini: !!s.mini, pinned: !!s.pinned });
+      return;
+    }
+    if (m.revision != null && m.revision !== s.queueRevision) return error('The queue changed. Review it and try again.');
+    if (
+      op === 'insert' &&
+      (!byId(id) ||
+        s.queue.some((x) => x.id === id) ||
+        s.queue.length >= 1000 ||
+        m.at <= current() ||
+        m.at > s.queue.length ||
+        m.activeId !== (s.activeQueueId || ''))
+    )
+      return error('This game cannot be inserted at that position.');
     if (op.startsWith('notes')) {
       if (op === 'notesRead') return send('notes', { notes });
       if (op === 'notesDelete') notes = notes.filter((x) => x.id !== id);
@@ -232,6 +259,8 @@
       }
       if (op === 'deleteProfile') profiles.delete(m.name);
       if (op === 'loadProfile') {
+        redo.length = 0;
+        if (undo.length >= 20) undo.shift();
         undo.push(snap());
         Object.assign(s, structuredClone(profiles.get(m.name)));
         s.queueRevision++;
@@ -242,6 +271,10 @@
     }
     if (
       [
+        'insert',
+        'repeat',
+        'default',
+        'randomConfig',
         'duration',
         'durationLock',
         'add',
@@ -256,6 +289,8 @@
         'bulkDuration',
       ].includes(op)
     ) {
+      redo.length = 0;
+      if (undo.length >= 20) undo.shift();
       undo.push(snap());
       s.queueRevision++;
       s.queueFinished = false;
@@ -266,6 +301,7 @@
         break;
       case 'rotate':
         undo.length = 0;
+        redo.length = 0;
         if (s.randomDurations)
           for (const x of s.queue)
             if (!x.locked) x.minutes = s.randomMin + Math.floor(Math.random() * (s.randomMax - s.randomMin + 1));
@@ -299,8 +335,21 @@
           if (!s.queue.some((x) => x.id === key))
             s.queue.push({ id: key, minutes: m.minutes || s.defaultMinutes, locked: false });
         break;
+      case 'insert':
+        s.queue.splice(m.at, 0, { id: m.id, minutes: m.minutes, locked: false });
+        break;
+      case 'redo':
+        if (redo.length) {
+          undo.push(snap());
+          Object.assign(s, redo.pop());
+        }
+        s.queueRevision++;
+        break;
       case 'undo':
-        if (undo.length) Object.assign(s, undo.pop());
+        if (undo.length) {
+          redo.push(snap());
+          Object.assign(s, undo.pop());
+        }
         s.queueRevision++;
         break;
       case 'repeat':
@@ -363,7 +412,7 @@
       s.remaining = Math.max(0, s.duration - s.elapsed);
     }
     state();
-    if (op === 'addMany' || op === 'fitQueue' || op === 'mix') send('queueResult', { op });
+    if (op === 'addMany' || op === 'fitQueue' || op === 'mix' || op === 'insert') send('queueResult', { op });
   }
   window.chrome = window.chrome || {};
   window.chrome.webview = { addEventListener: (n, f) => (listener = f), removeEventListener: () => {}, postMessage };

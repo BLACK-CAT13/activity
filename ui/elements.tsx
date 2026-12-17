@@ -2,6 +2,12 @@ import { Sleeve } from './covers';
 import React from 'react';
 const R = React;
 const paths = {
+  studio: 'M3 4h18v16H3zM15 4v16M3 12h12',
+  cinema: 'M2 5h20v14H2zM10 9l5 3-5 3z',
+  mini: 'M21 10V4H3v15h6m3-6h10v7H12z',
+  redo: 'M15 4l6 6-6 6M21 10H10a6 6 0 0 0-6 6v2',
+  unlock: 'M6 10h12v10H6zM8 10V7a4 4 0 0 1 7.9-1',
+  queue: 'M3 5h18M3 12h10M3 19h10M17 10l5 5-5 5z',
   focus: 'M3 9V4h5M16 4h5v5M3 15v5h5M21 15v5h-5',
   exit: 'M8 3v5H3M21 8h-5V3M3 16h5v5M16 21v-5h5',
   lock: 'M6 10h12a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-8a1 1 0 0 1 1-1M8 10V7a4 4 0 0 1 8 0v3M12 14v2',

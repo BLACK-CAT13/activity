@@ -299,7 +299,7 @@ internal sealed partial class MainWindow : Form
             if ((e.State & DrawItemState.Focus) != 0) e.DrawFocusRectangle();
         };
     }
-    private void RestoreLauncher() { Show(); WindowState = FormWindowState.Normal; Activate(); tray.Visible = false; }
+    private void RestoreLauncher() { Show(); WindowState = FormWindowState.Normal; if(miniPlayer)MiniMode(false); Activate(); tray.Visible = false; }
     private async void LoadCache()
     {
         if (!File.Exists(Cache) || loading) return;
@@ -365,10 +365,10 @@ internal sealed partial class MainWindow : Form
             resumeAfter=null;
             if(state.RandomDurations) RandomizeDurations(0,null,state.RandomMin,state.RandomMax);
             rotation = new RotationPlan(queue.Items.Cast<GameRule>(), TimeSpan.FromMinutes((double)minutes.Value), loopQueue.Checked);
-            if(LocalStore.TestMode && planOnly){rotation.MarkStarted(DateTime.UtcNow);undoQueue.Clear();return;} // isolated smoke test: exercise real plan construction without launching a worker
+            if(LocalStore.TestMode && planOnly){rotation.MarkStarted(DateTime.UtcNow);undoQueue.Clear();redoQueue.Clear();return;} // isolated smoke test: exercise real plan construction without launching a worker
             recoveryAttempts=0; session = Launch(rotation.Current);
             rotation.MarkStarted(DateTime.UtcNow);
-            undoQueue.Clear(); // Obsolete edits may refer to different games or duration settings.
+            undoQueue.Clear();redoQueue.Clear(); // Obsolete edits may refer to different games or duration settings.
         } catch (Exception ex) {
             rotation = null;
             if (originals!=null) for(int i=0;i<originals.Length;i++) ((GameRule)queue.Items[i]).Minutes=originals[i];
@@ -386,11 +386,12 @@ internal sealed partial class MainWindow : Form
     }
     private void SwitchGameCore()
     {
+        queueRevision++;
         if (session == null || !session.Running) { CancelRotation("Rotation stopped: worker exited unexpectedly."); UpdateSession(); UpdateRotationUI(); return; }
         endReason = "Rotation switch"; if (!StopSession()) { CancelRotation("Rotation stopped: previous worker cleanup failed. Use Stop to retry."); UpdateRotationUI(); return; }
         if (!rotation.Advance()) { queueFinished=true; CancelRotation("Rotation completed; all workers stopped."); UpdateSession(); UpdateRotationUI(); return; }
         try {
-            if(ActiveQueueIndex()==0 && state.RandomDurations && state.RerollDurations){undoQueue.Clear();RandomizeDurations(0,null,state.RandomMin,state.RandomMax); rotation.Edit(queue.Items.Cast<GameRule>(),TimeSpan.FromMinutes((double)minutes.Value),loopQueue.Checked);}
+            if(ActiveQueueIndex()==0 && state.RandomDurations && state.RerollDurations){undoQueue.Clear();redoQueue.Clear();RandomizeDurations(0,null,state.RandomMin,state.RandomMax); rotation.Edit(queue.Items.Cast<GameRule>(),TimeSpan.FromMinutes((double)minutes.Value),loopQueue.Checked);}
             recoveryAttempts=0; session = Launch(rotation.Current);
             rotation.MarkStarted(DateTime.UtcNow);
         } catch (Exception ex) { CancelRotation("Rotation stopped: next worker failed: " + ex.Message); }

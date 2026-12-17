@@ -24,7 +24,7 @@ internal sealed partial class MainWindow {
         if(String.IsNullOrEmpty(Environment.GetEnvironmentVariable("ACTIVITY_UPDATE_READY")))return;
         try{
             for(int i=0;i<40&&!closing;i++){
-                if(await web.CoreWebView2.ExecuteScriptAsync("Boolean(document.querySelector('.shell') && document.querySelector('h1') && document.body.innerText.includes('No active session'))")=="true"){
+                if(await web.CoreWebView2.ExecuteScriptAsync("Boolean(document.querySelector('.shell') && document.querySelector('.desk .studio-player.idle h1') && document.querySelector('.desk-tracks') && document.querySelector('.studio-shelf'))")=="true"){
                     UpdateReadiness.Signal();readinessSent=true;return;
                 }
                 await Task.Delay(250);

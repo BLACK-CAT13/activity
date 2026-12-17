@@ -25,6 +25,8 @@ function useDismiss(ref, opened, close) {
 }
 export function Mast({ app, nav, draft }) {
   const s = app.state,
+    theater = s.page === 'Overview' && !s.board && s.theater,
+    studio = s.page === 'Overview' && !s.board && !s.theater,
     compact = s.sidebarMini,
     integrated = live && s.theme.chrome !== 'native' && !window.activityDemo;
   const [info, setInfo] = useState(false),
@@ -34,20 +36,21 @@ export function Mast({ app, nav, draft }) {
   const item = ([label, icon], tool = false) => (
     <button
       className={'destination ' + (tool ? 'tool' : '')}
-      title={label === 'Overview' ? 'Home' : label}
+      title={label === 'Overview' ? (theater ? 'Studio' : 'Home') : label}
       key={label}
       aria-label={label}
       aria-current={s.page === label ? 'page' : undefined}
       onClick={() => app.go(label)}
     >
-      <Icon name={label === 'Overview' ? 'home' : icon} size={19} />
-      {!tool && <span>{label === 'Overview' ? 'Home' : label}</span>}
+      <Icon name={label === 'Overview' ? (theater ? 'studio' : 'home') : icon} size={19} />
+      {(!tool || !theater) && <span>{label === 'Overview' ? (theater ? 'Studio' : 'Home') : label}</span>}
       {label === 'Notes' && draft && <i />}
     </button>
   );
   return (
     <>
       <header
+        inert={!!s.mini}
         className={'mast ' + (integrated ? 'window-chrome ' : '') + (compact ? 'tight-nav' : '')}
         onPointerDown={integrated ? drag : undefined}
       >
@@ -56,6 +59,31 @@ export function Mast({ app, nav, draft }) {
             <path fill="currentColor" d="M1 31 17 3h9L10 31ZM15 31l6-11h9l-6 11ZM25 14l4-8 10 25h-9Z" />
           </svg>
           <b>Activity</b>
+        </div>
+        <div className="mode-switch">
+          {!theater && (
+            <button aria-label="Studio" aria-pressed={!!studio} onClick={() => app.go('Overview')} title="Studio">
+              <Icon name="studio" size={16} />
+              <span>Studio</span>
+            </button>
+          )}
+          <button
+            aria-label="Theater"
+            aria-pressed={!!theater}
+            onClick={() =>
+              app.setState({ page: 'Overview', theater: true, board: false, editDashboard: false, appearance: false })
+            }
+            title="Theater"
+          >
+            <Icon name="cinema" size={16} />
+            <span>Theater</span>
+          </button>
+          {live && (
+            <button aria-label="Mini player" title="Mini player" onClick={() => post('windowCommand', { action: 'mini' })}>
+              <Icon name="mini" size={16} />
+              <span>Mini</span>
+            </button>
+          )}
         </div>
         <nav aria-label="Workspace">
           <div className="dest-main">{[0, 1, 3, 4].map((i) => item(nav[i]))}</div>
@@ -73,6 +101,30 @@ export function Mast({ app, nav, draft }) {
             {item(nav[7], true)}
           </div>
         </nav>
+        {!theater && (
+          <div className="mast-extra">
+            {!s.board && (
+              <button
+                className="board-link"
+                title="My dashboard"
+                aria-label="My dashboard"
+                onClick={() => app.setState({ page: 'Overview', board: true, editDashboard: false })}
+              >
+                <Icon name="layout" size={16} /> <span>My dashboard</span>
+              </button>
+            )}
+            {studio && (
+              <button
+                className="icon-btn"
+                title="Customize dashboard"
+                aria-label="Customize dashboard"
+                onClick={() => app.setState({ board: true, editDashboard: true })}
+              >
+                <Icon name="sliders" size={16} />
+              </button>
+            )}
+          </div>
+        )}
         <div className="status-anchor" ref={anchor}>
           <button
             className="app-state"
@@ -180,7 +232,7 @@ export function Spark({ history, metric }) {
     </svg>
   );
 }
-function Performance({ app }) {
+export function Performance({ app }) {
   const s = app.state;
   return (
     <button
@@ -200,7 +252,7 @@ function Performance({ app }) {
     </button>
   );
 }
-function WorkerMenu({ app }) {
+export function WorkerMenu({ app }) {
   const [open, setOpen] = useState(false),
     ref = useRef(null),
     s = app.state;
@@ -706,6 +758,17 @@ function Rail({ app }) {
 }
 export function Home({ app }) {
   const s = app.state;
+  useEffect(() => {
+    const escape = (e) => {
+      if (
+        e.key === 'Escape' &&
+        !document.querySelector('.feature.focus-room, [role="dialog"], dialog[open], .flyout, .popover-dismiss, .mini-player')
+      )
+        app.go('Overview');
+    };
+    document.addEventListener('keydown', escape);
+    return () => document.removeEventListener('keydown', escape);
+  }, [app]);
   return (
     <div className="home-screen">
       <Now app={app} />

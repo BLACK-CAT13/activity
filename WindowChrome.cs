@@ -30,9 +30,54 @@ internal sealed partial class MainWindow {
         try{if(DwmSetWindowAttribute(Handle,20,ref mode,4)!=0)DwmSetWindowAttribute(Handle,19,ref mode,4);DwmSetWindowAttribute(Handle,35,ref bg,4);DwmSetWindowAttribute(Handle,36,ref fg,4);}catch(DllNotFoundException){}catch(EntryPointNotFoundException){}
         SendWindowState();
     }
-    private void SendWindowState(){PostWeb(new{type="windowState",maximized=WindowState==FormWindowState.Maximized});}
+    // One window and one WebView throughout. Resizing the host never starts a second session.
+    private bool miniPlayer, savedTopMost, savedMaximized;
+    private Rectangle savedBounds;
+    private Size savedMinimum, savedMaximum;
+    private Point? miniPosition;
+    private void SendWindowState(){
+        PostWeb(new{type="windowState",maximized=WindowState==FormWindowState.Maximized,mini=miniPlayer,pinned=miniPlayer && TopMost});
+    }
+    private static Point VisibleOrigin(Rectangle area,Point desired,Size size){
+        return new Point(Math.Clamp(desired.X,area.Left,Math.Max(area.Left,area.Right-size.Width)),
+            Math.Clamp(desired.Y,area.Top,Math.Max(area.Top,area.Bottom-size.Height)));
+    }
+    private void MiniMode(bool enable){
+        if(enable==miniPlayer){SendWindowState();return;}
+        if(enable){
+            savedMaximized=WindowState==FormWindowState.Maximized;
+            savedBounds=WindowState==FormWindowState.Normal?Bounds:RestoreBounds;
+            savedTopMost=TopMost; savedMinimum=MinimumSize; savedMaximum=MaximumSize;
+            var area=Screen.FromControl(this).WorkingArea;
+            try{
+                miniPlayer=true;
+                WindowState=FormWindowState.Normal;
+                MinimumSize=Size.Empty; MaximumSize=Size.Empty;
+                var scale=DeviceDpi/96.0;
+                ClientSize=new Size((int)Math.Round(428*scale),(int)Math.Round(164*scale));
+                MinimumSize=MaximumSize=Size;
+                var origin=new Point(area.Right-Width-22,area.Bottom-Height-22);
+                if(miniPosition.HasValue&&area.Contains(miniPosition.Value))origin=miniPosition.Value;
+                Location=VisibleOrigin(area,origin,Size);
+                TopMost=true;
+            }catch{MiniMode(false);throw;}
+        }else{
+            miniPosition=Location;
+            miniPlayer=false;TopMost=savedTopMost;
+            WindowState=FormWindowState.Normal;
+            MinimumSize=Size.Empty;MaximumSize=savedMaximum;MinimumSize=savedMinimum;
+            var work=Screen.FromRectangle(savedBounds).WorkingArea;
+            Bounds=new Rectangle(VisibleOrigin(work,savedBounds.Location,savedBounds.Size),savedBounds.Size);
+            if(savedMaximized){MaximizedBounds=work;WindowState=FormWindowState.Maximized;}
+        }
+        SendWindowState();
+    }
     private void WindowCommand(string action){
+        if(action=="mini"){MiniMode(true);return;}
+        if(action=="expand"){MiniMode(false);return;}
+        if(action=="pin"&&miniPlayer){TopMost=!TopMost;SendWindowState();return;}
         if(LocalStore.TestMode)return;
+        if(miniPlayer && action!="minimize" && action!="drag")return;
         if(action=="minimize"){WindowState=FormWindowState.Minimized;return;}
         if(action=="close"){Close();return;}
         if(action=="maximize"){MaximizedBounds=Screen.FromControl(this).WorkingArea;WindowState=WindowState==FormWindowState.Maximized?FormWindowState.Normal:FormWindowState.Maximized;SendWindowState();return;}

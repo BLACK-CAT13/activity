@@ -61,6 +61,7 @@ internal sealed partial class MainWindow {
     private HashSet<string> installedSteam=new HashSet<string>();private bool installScanBusy;
     private async void ScanInstalled(){if(installScanBusy||LocalStore.TestMode)return;installScanBusy=true;try{installedSteam=await Task.Run(()=>{var found=new HashSet<string>();var roots=new HashSet<string>(StringComparer.OrdinalIgnoreCase);using(var key=Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Valve\Steam")){if(key!=null){var path=key.GetValue("SteamPath") as string;if(!String.IsNullOrEmpty(path))roots.Add(path);}}foreach(var root in roots.ToArray()){var vdf=Path.Combine(root,"steamapps","libraryfolders.vdf");if(File.Exists(vdf)&&new FileInfo(vdf).Length<4*1024*1024){foreach(System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(File.ReadAllText(vdf),"\"path\"\\s*\"([^\"]+)\""))roots.Add(m.Groups[1].Value.Replace(@"\\",@"\"));}}foreach(var root in roots){var dir=Path.Combine(root,"steamapps");if(!Directory.Exists(dir))continue;foreach(var file in Directory.GetFiles(dir,"appmanifest_*.acf")){var id=Path.GetFileNameWithoutExtension(file).Substring("appmanifest_".Length);if(LocalStore.ValidId(id))found.Add(id);}}return found;});SendCatalogue();}catch(Exception ex){LocalStore.Log("installed-scan-error",ex.Message);}finally{installScanBusy=false;}}
     private string monitorDetail="Waiting for scan",lastMonitor="",realGamePath="";private int realGamePid;
+    private readonly List<QueueSnapshot> redoQueue=new List<QueueSnapshot>();
     private readonly List<QueueSnapshot> undoQueue=new List<QueueSnapshot>();
     private DiscoveryCache discovery;private bool discoveryBusy,indexAll,stopIndex;private DateTime nextCharts=DateTime.MinValue;private string discoveryStatus="Metadata not refreshed";
     private DiscoveryCache Metadata {get{if(discovery==null){try{discovery=File.Exists(MetadataPath)&&new FileInfo(MetadataPath).Length<32*1024*1024?wire.Deserialize<DiscoveryCache>(File.ReadAllText(MetadataPath)):new DiscoveryCache();}catch{discovery=new DiscoveryCache();}if(discovery==null)discovery=new DiscoveryCache();if(discovery.Games==null)discovery.Games=new Dictionary<string,SteamInfo>();if(discovery.Charts==null)discovery.Charts=new Dictionary<string,ChartInfo>();if(discovery.Sellers==null)discovery.Sellers=new Dictionary<string,ChartInfo>();}return discovery;}}
@@ -79,7 +80,26 @@ internal sealed partial class MainWindow {
     private void RefreshChartsIfDue(){if(!LocalStore.TestMode&&all.Count>1&&!discoveryBusy&&webReady&&DateTime.UtcNow>=nextCharts){DateTime last;if(DateTime.TryParse(Metadata.ChartUtc,null,DateTimeStyles.RoundtripKind,out last)&&DateTime.UtcNow-last.ToUniversalTime()<TimeSpan.FromHours(6)){nextCharts=last.ToUniversalTime().AddHours(6);return;}RefreshDiscovery(true);}}
     private static bool Stale(string value,DateTime now){DateTime t;return !DateTime.TryParse(value,null,DateTimeStyles.RoundtripKind,out t)||now-t.ToUniversalTime()>TimeSpan.FromDays(30);}
     private void RandomizeDurations(int begin,HashSet<string> ids,int low,int high){DurationAllocator.Assign(queue.Items.Cast<GameRule>().ToArray(),begin,ids==null?(Func<GameRule,bool>)null:(Func<GameRule,bool>)(g=>ids.Contains(WebId(g))),low,high,durationRng);}
-    private void RememberQueue(bool includeOptions=false){if(undoQueue.Count>=20)undoQueue.RemoveAt(0);undoQueue.Add(new QueueSnapshot{Items=queue.Items.Cast<GameRule>().Select(g=>g.Copy()).ToArray(),Options=includeOptions?CurrentQueueOptions():null});}
+    private QueueSnapshot CaptureQueue(bool includeOptions){
+        return new QueueSnapshot { Items=queue.Items.Cast<GameRule>().Select(g=>g.Copy()).ToArray(),
+            Options=includeOptions?CurrentQueueOptions():null };
+    }
+    private void RememberQueue(bool includeOptions=false){
+        redoQueue.Clear();
+        if(undoQueue.Count>=20)undoQueue.RemoveAt(0);
+        undoQueue.Add(CaptureQueue(includeOptions));
+    }
+    private void TravelQueue(bool redo){
+        var source=redo?redoQueue:undoQueue;
+        var destination=redo?undoQueue:redoQueue;
+        if(!CanRestoreQueue(source))throw new InvalidOperationException("This edit no longer matches the active game.");
+        var snapshot=source.Last();
+        var current=CaptureQueue(snapshot.Options!=null);
+        ReplaceQueue(snapshot.Items);
+        RestoreQueueOptions(snapshot.Options);
+        source.RemoveAt(source.Count-1);
+        destination.Add(current);
+    }
     private DurationProfile CurrentQueueOptions(){return new DurationProfile{Min=state.RandomMin,Max=state.RandomMax,Enabled=state.RandomDurations,Reroll=state.RerollDurations,Repeat=loopQueue.Checked,DefaultMinutes=(int)minutes.Value};}
     private void RestoreQueueOptions(DurationProfile p){if(p==null)return;if(p.Min>=1&&p.Max<=1440&&p.Min<=p.Max){state.RandomMin=p.Min;state.RandomMax=p.Max;state.RandomDurations=p.Enabled;state.RerollDurations=p.Reroll;}if(p.DefaultMinutes is int n&&n>=1&&n<=1440)minutes.Value=n;if(p.Repeat.HasValue)loopQueue.Checked=p.Repeat.Value;}
     private string ActiveQueueId(){return rotation==null?null:rotation.Current.Id;}
