@@ -208,11 +208,20 @@
   color: #fff;
   padding: 0 8px;
 }
-.shell[data-screen='home'] .mode-switch button[aria-pressed] {
-  display: none;
+.shell[data-screen='home'] .mode-switch button[aria-pressed='true'] {
+  background: #ffffff24;
+  color: white;
 }
-.shell[data-screen='home'] .mode-switch button span {
-  display: none;
+.shell[data-screen='home'] .mode-switch button svg {
+  color: inherit;
+}
+.shell[data-screen='home'] .mode-switch button[aria-pressed='true'] svg {
+  color: var(--accent-solid);
+}
+@media (max-width: 1220px) {
+  .shell[data-screen='home'] .mode-switch button span {
+    display: none;
+  }
 }
 .shell[data-screen='home'] .mast {
   gap: clamp(9px, 1.5vw, 28px);
@@ -345,7 +354,7 @@
     transform: rotate(360deg);
   }
 }
-@keyframes beat {
+@keyframes desk-beat {
   0%,
   100% {
     transform: scaleY(0.35);
@@ -621,7 +630,7 @@
   animation-delay: -0.55s;
 }
 .meter-bars.moving i {
-  animation-name: beat;
+  animation-name: desk-beat;
   animation-duration: 0.98s;
   animation-iteration-count: infinite;
   animation-timing-function: ease-in-out;
@@ -2211,5 +2220,140 @@
     width: 100%;
     mask-image: linear-gradient(180deg, black 65%, transparent);
     border-radius: 18px 18px 0 0;
+  }
+}
+
+/* The smaller player makes room for browsing without losing the session. */
+.filter-strip .desk-tool + .desk-tool {
+  margin-left: 0;
+}
+.studio-player.folded {
+  grid-template-columns: 84px minmax(0, 1fr);
+  height: 84px;
+  border-radius: 16px;
+  grid-template-rows: 1fr;
+}
+.folded .play-info {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 14px;
+  padding-right: 15px;
+  text-align: left;
+  min-height: 50px;
+}
+.folded .play-controls {
+  grid-column: 2;
+  grid-row: 1/3;
+  margin: 0;
+}
+.folded .studio-heading {
+  grid-row: 1;
+  margin: 0 0 4px;
+  text-align: left;
+  white-space: nowrap;
+  display: block;
+  font-size: 19px;
+  line-height: 1.18;
+  text-overflow: ellipsis;
+  letter-spacing: -0.036em;
+}
+.folded .studio-status,
+.folded .theater-link,
+.folded .jewel-band,
+.folded .vinyl {
+  display: none;
+}
+.folded .idle-info {
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.desk .folded .record-set {
+  width: 56px;
+  height: 56px;
+}
+.folded .jewel,
+.folded .record-set:hover .jewel {
+  width: 100%;
+  transform: none;
+  box-shadow: 0 3px 9px #0004;
+  border-color: #fff4;
+  border-radius: 10px;
+}
+.desk .folded button.studio-time {
+  flex-direction: row;
+  align-items: center;
+  font-size: 11px;
+  gap: 10px;
+}
+.folded .studio-time > span:first-child {
+  width: auto;
+}
+.folded .studio-time b {
+  display: none;
+}
+.folded .time-line {
+  height: 3px;
+}
+.folded .time-line i:after {
+  width: 7px;
+  height: 7px;
+  top: -2px;
+}
+.folded .empty-print {
+  width: 100%;
+  mask-image: linear-gradient(90deg, black 55%, transparent);
+}
+@container core (max-width:695px) {
+  .shell .folded .play-controls .transport .btn.primary {
+    font-size: 0;
+    padding: 0;
+    width: 48px;
+    gap: 0;
+  }
+  .folded .studio-heading {
+    font-size: 16px;
+  }
+  .folded .play-info {
+    column-gap: 8px;
+    padding-right: 10px;
+  }
+}
+@container core (max-width:531px) {
+  .folded .play-controls .add-time,
+  .folded .play-controls > .btn:not(.primary) {
+    display: none;
+  }
+  .studio-player.folded {
+    height: 68px;
+    grid-template-columns: 64px minmax(0, 1fr);
+  }
+  .desk .folded .record-set {
+    width: 44px;
+    height: 44px;
+  }
+  .folded .time-line {
+    display: none;
+  }
+  .desk .filter-strip button:not(.desk-tool) {
+    padding-inline: 5px;
+  }
+  .filter-strip .desk-tool {
+    width: 27px;
+  }
+}
+@container core (max-width:422px) {
+  .filter-strip {
+    overflow: auto;
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+  .folded .actions-anchor {
+    display: none;
+  }
+  .folded .play-info {
+    grid-template-columns: minmax(0, 1fr) auto;
   }
 }

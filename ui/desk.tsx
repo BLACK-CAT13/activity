@@ -203,7 +203,12 @@ function Player({ app }) {
   const style = s.theme.artStyle;
   return (
     <section
-      className={'studio-player ' + (s.running ? 'playing' : 'idle') + (style === 'Minimal' ? ' reduced-art' : '')}
+      className={
+        'studio-player ' +
+        (s.shelfWide ? 'folded ' : '') +
+        (s.running ? 'playing' : 'idle') +
+        (style === 'Minimal' ? ' reduced-art' : '')
+      }
       aria-label="Session player"
     >
       <div className="player-atmosphere" key={id}>
@@ -320,16 +325,15 @@ function Shelf({ app, begin, end, insert, inspect }) {
     games = app.games(),
     text = s.shelfQuery || '',
     filter = s.shelfFilter || 'All games';
-  const [limit, setLimit] = useState(36),
+  const [limit, setLimit] = useState(app.shelfPosition?.limit || 36),
     list = useRef(null),
     search = useRef(null);
   const query = useDeferredValue(text.trim());
   const nextPosition = rotationTime(s).current + 1;
-  const queued = useMemo(() => new Map(s.queue.map((x) => [app.appId(x.id), x.id])), [s.queue]);
+  const queued = useMemo(() => new Map(s.queue.map((x) => [app.appId(x.id), x.id])), [s.queue, games]);
   const favs = useMemo(() => new Map(s.favorites.map((id) => [app.appId(id), id])), [s.favorites, games]);
   const filterSet =
     filter === 'Available' ? queued : filter === 'Recent' ? s.records : filter === 'Favorites' ? s.favorites : null;
-  const isEmpty = s.queue.length === 0;
   const matches = useMemo(() => {
     let rows =
       filter === 'Recent'
@@ -349,16 +353,25 @@ function Shelf({ app, begin, end, insert, inspect }) {
         .filter((m) => m.score > 0)
         .sort((a, b) => b.score - a.score)
         .map((m) => m.g);
-    else if (filter === 'All games' && !s.queue.length)
+    else if (filter === 'All games')
       rows = [...rows].sort(
         (a, b) => Number(!!b.installed) - Number(!!a.installed) || (a.rank || Infinity) - (b.rank || Infinity),
       );
     return app.unique(rows);
-  }, [query, games, filter, s.hideFailed, filterSet, isEmpty]);
-  useEffect(() => {
-    setLimit(36);
-    list.current.scrollTop = 0;
-  }, [query, filter]);
+  }, [query, games, filter, s.hideFailed, filterSet]);
+  // Going to Theater and back should return to the same spot in a large library.
+  React.useLayoutEffect(() => {
+    const node = list.current;
+    const old = app.shelfPosition;
+    if (old && old.query === query && old.filter === filter) node.scrollTop = old.top;
+    else {
+      setLimit(36);
+      node.scrollTop = 0;
+    }
+    return () => {
+      app.shelfPosition = { query, filter, limit, top: node.scrollTop };
+    };
+  }, [query, filter, limit]);
   return (
     <section className="studio-shelf" aria-label="Browse games">
       <div className="browse-top">
@@ -425,6 +438,12 @@ function Shelf({ app, begin, end, insert, inspect }) {
           icon={s.shelfList ? 'grid' : 'list'}
           size={16}
           onClick={() => app.setState({ shelfList: !s.shelfList })}
+        />
+        <Tool
+          label={s.shelfWide ? 'Restore full player' : 'Expand library'}
+          icon={s.shelfWide ? 'down' : 'up'}
+          size={17}
+          onClick={() => app.setState({ shelfWide: !s.shelfWide })}
         />
       </div>
       <div ref={list} className="shelf-scroll" aria-busy={query !== text.trim()}>
@@ -746,7 +765,10 @@ function Queue({ app, now, drag, begin, end, insert, picked, setPicked }) {
     if (top < 0 || top + node.offsetHeight > wrap.clientHeight) {
       wrap.scrollTo({
         top: wrap.scrollTop + top - (wrap.clientHeight - node.offsetHeight) / 2,
-        behavior: s.theme.motion && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'auto',
+        behavior:
+          s.theme.motion && Math.abs(top) < wrap.clientHeight * 3 && !matchMedia('(prefers-reduced-motion: reduce)').matches
+            ? 'smooth'
+            : 'auto',
       });
     }
   }
@@ -997,9 +1019,12 @@ export function Studio({ app }) {
     [picked, setPicked] = useState(null);
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
-    const timer = setInterval(() => setNow(new Date()), 1000);
+    if (s.mini) return;
+    const update = () => setNow(new Date());
+    update();
+    const timer = setInterval(update, 1000);
     return () => clearInterval(timer);
-  }, []);
+  }, [s.mini]);
   const [width, setWidth] = useState(() => {
     try {
       return Number(localStorage.getItem('activity-queue-width')) || 0;

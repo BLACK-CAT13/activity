@@ -44,6 +44,7 @@ export function Sleeve({ id, seed }) {
     cell = i % 16;
   return (
     <span
+      data-cover={i}
       className={'sleeve' + (i >= 16 ? ' alt' : '')}
       style={{ backgroundPosition: ((cell % 4) * 100) / 3 + '% ' + (Math.floor(cell / 4) * 100) / 3 + '%' }}
     />

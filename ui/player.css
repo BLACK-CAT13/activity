@@ -26,7 +26,7 @@
   --gutter: clamp(25px, 4.25vw, 90px);
   --mast: clamp(66px, 8.6vh, 86px);
   --hair: color-mix(in srgb, var(--fg) 10%, transparent);
-  --ember: #ff7748;
+  --ember: var(--accent-solid);
   --silk: cubic-bezier(0.2, 0.76, 0.18, 1);
 }
 .workspace {
@@ -481,8 +481,8 @@
   opacity: 0.32;
 }
 .kicker .state-dot {
-  background: #ffa27e;
-  box-shadow: 0 0 15px #ff764c9e;
+  background: var(--ember);
+  box-shadow: 0 0 15px color-mix(in srgb, var(--ember) 55%, transparent);
 }
 .meter {
   display: flex;
@@ -589,7 +589,7 @@
   width: 9px;
   height: 9px;
   transform: translateY(-50%);
-  box-shadow: 0 0 0 3px #ff835740;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ember) 25%, transparent);
   border-radius: 50%;
 }
 .time-row > b {
@@ -2133,6 +2133,27 @@
 .landscape.cover-scene:after {
   z-index: 1;
 }
+/* Keep the subject of a square sleeve in view on widescreen displays. */
+.landscape.cover-scene .art.placeholder {
+  width: max(61vw, min(100%, 74vh));
+  mask-image: linear-gradient(90deg, transparent, #000 45%);
+}
+.landscape.cover-scene .sleeve {
+  --focal: 49%;
+  top: var(--focal);
+  transform: translate(-50%, calc(-1 * var(--focal)));
+}
+.landscape.cover-scene .sleeve:is([data-cover='1'], [data-cover='4'], [data-cover='11'], [data-cover='13'], [data-cover='16']) {
+  --focal: 21%;
+}
+.landscape.cover-scene .sleeve:is([data-cover='0'], [data-cover='5'], [data-cover='6'], [data-cover='21']) {
+  --focal: 68%;
+}
+.landscape.cover-scene img.square-cover {
+  object-position: center 32%;
+  width: max(61vw, min(100%, 74vh));
+}
+
 .home-options {
   display: flex;
   align-items: center;

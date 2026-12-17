@@ -36,14 +36,14 @@ export function Mast({ app, nav, draft }) {
   const item = ([label, icon], tool = false) => (
     <button
       className={'destination ' + (tool ? 'tool' : '')}
-      title={label === 'Overview' ? (theater ? 'Studio' : 'Home') : label}
+      title={label === 'Overview' ? 'Home' : label}
       key={label}
       aria-label={label}
-      aria-current={s.page === label ? 'page' : undefined}
+      aria-current={s.page === label && !theater && !(s.board && label === 'Overview') ? 'page' : undefined}
       onClick={() => app.go(label)}
     >
-      <Icon name={label === 'Overview' ? (theater ? 'studio' : 'home') : icon} size={19} />
-      {(!tool || !theater) && <span>{label === 'Overview' ? (theater ? 'Studio' : 'Home') : label}</span>}
+      <Icon name={label === 'Overview' ? 'home' : icon} size={19} />
+      {(!tool || !theater) && <span>{label === 'Overview' ? 'Home' : label}</span>}
       {label === 'Notes' && draft && <i />}
     </button>
   );
@@ -61,12 +61,10 @@ export function Mast({ app, nav, draft }) {
           <b>Activity</b>
         </div>
         <div className="mode-switch">
-          {!theater && (
-            <button aria-label="Studio" aria-pressed={!!studio} onClick={() => app.go('Overview')} title="Studio">
-              <Icon name="studio" size={16} />
-              <span>Studio</span>
-            </button>
-          )}
+          <button aria-label="Studio" aria-pressed={!!studio} onClick={() => app.go('Overview')} title="Studio">
+            <Icon name="studio" size={16} />
+            <span>Studio</span>
+          </button>
           <button
             aria-label="Theater"
             aria-pressed={!!theater}
@@ -86,7 +84,7 @@ export function Mast({ app, nav, draft }) {
           )}
         </div>
         <nav aria-label="Workspace">
-          <div className="dest-main">{[0, 1, 3, 4].map((i) => item(nav[i]))}</div>
+          <div className="dest-main">{(theater ? [1, 3, 4] : [0, 1, 3, 4]).map((i) => item(nav[i]))}</div>
           <div className="dest-tools">
             {[2, 5, 6].map((i) => item(nav[i], true))}
             <button
