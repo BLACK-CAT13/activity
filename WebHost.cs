@@ -75,7 +75,7 @@ internal sealed partial class MainWindow {
             await Task.Delay(350);
             if(await browser.ExecuteScriptAsync("document.body.innerText.includes('Check for updates')")!="true")throw new IOException("Update settings missing.");
             string defaultChannel=BuildVersion.Contains("-beta.")?"beta":BuildVersion.Contains("-dev.")?"development":"stable";
-            if(await browser.ExecuteScriptAsync("document.querySelector('[aria-label=\"Release channel\"]').value")!=wire.Serialize(defaultChannel))
+            if(await browser.ExecuteScriptAsync("document.querySelector('[aria-label=\"Release channel\"]').value")!=window.wire.Serialize(defaultChannel))
                 throw new IOException("This build did not default to its own release channel.");
             if(defaultChannel!="beta"){
                 await browser.ExecuteScriptAsync("(()=>{const s=document.querySelector('[aria-label=\"Release channel\"]');s.value='beta';s.dispatchEvent(new Event('change',{bubbles:true}))})()");
