@@ -1,12 +1,13 @@
-# Activity 7 preview checks
+# Activity 7 beta checks
 
-This branch targets develop. Release manifests and the native worker are unchanged. The redesigned frontend uses the existing local settings, artwork, SQLite snapshot, notes file and WebView2 profile.
+The tested source targets develop. The Beta feed is published separately on main. The native worker is unchanged. The redesigned frontend uses the existing local settings, artwork, SQLite snapshot, notes file and WebView2 profile.
 
 ## Checks run during implementation
 
 | Area | Scope |
 | --- | --- |
 | Frontend | Clean locked npm install and optimized React bundle. Inter and Space Grotesk Latin and Latin Extended files and their licenses are packaged locally. |
+| Software updates | [Windows update checks](LOCAL_UPDATES.md) run in a temporary profile against a local Git repository. The Settings test covers the channel default, preference retention, disabled state, retry after error, stale replies, manual review and the current-version result. |
 | Models | 4,340 budget cases plus time formatting, history, draft conflict recovery, search, profile and theme checks. |
 | Chromium | 78 browser checks, 45 interaction checks, 54 Studio checks and 52 Player checks with an isolated fixture. The layout suite includes 840×580 and 980×680 at 120% text, 1360×870 and 1920×1080. Studio controls were checked at nine sizes from 840×580 to 2560×1440 plus 428×164 for Mini. Theater control collisions were checked across eight sizes up to 2560×1080. Four monitor modes also checked across widget widths at four window sizes. |
 | Player | Cover browsing, drag and keyboard scheduling, explicit jumps, stale command rejection, queue edits, cutoff policies, Mini, pause handling and large text at 12 window sizes. The 5,000-title catalogue and 1,000-entry queue were also exercised in a separate browser run. |
@@ -25,6 +26,7 @@ node visual_checks.cjs
 node studio_checks.cjs
 node tests/browser.cjs
 node tests/interaction.cjs
+node tests/updates.cjs
 node tests/studio.cjs
 node tests/room.cjs
 node tests/parity.cjs

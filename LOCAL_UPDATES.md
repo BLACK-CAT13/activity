@@ -1,27 +1,37 @@
-# Local updates (preview)
-Draft implementation; no approved stable release. Cloud CI is optional until Actions works.
+# Activity updates on Windows
 
-## Bootstrap on Windows
-Install Git for Windows with Git Credential Manager, Node.js LTS with npm, and Edge WebView2 Runtime. The existing x64 .NET Framework compiler is required. Sign into GitHub via Git Credential Manager; no token is stored by Activity. From a deliberately reviewed clean checkout of this feature branch, run BOOTSTRAP_LOCAL_UPDATE.cmd. Review the exact commit, type BUILD to compile and run native tests, then INSTALL to activate. Stop activity and exit completely (including tray) when prompted. No administrator rights required. Existing %LOCALAPPDATA%\GameActivityLab data stays in place. The original unmanaged app is not removed.
+## Check for a release
 
-## Normal use
-Use the desktop shortcut Activity (Local Updates) or %LOCALAPPDATA%\Activity\LocalUpdates\Start Activity.cmd. Settings > Software updates > Check for updates opens the local PowerShell updater. It reads an approved stable manifest from main in the private repository, validates the sequence and exact commit, and asks before executing any build. It stages independently and requires both native tests to pass. It asks again before activation, atomically changes the active pointer, and retains previous binaries. No update is offered until a real stable manifest is published. The manifest is an owner-approved commit, not a digital signature; GitHub account and repository write access must be trusted. No arbitrary frontend-provided URL, command or path is accepted.
+Open **Settings → Software updates**, select **Beta** and click **Check for updates**. A fresh 7.0.0-beta.1 build selects Beta by default. Activity remembers an explicit channel choice. Stable stays on its own feed. The HTML sample runs offline and cannot check or install updates.
 
-## Rollback
-Exit Activity, then run Rollback Activity.cmd in the local updater root. It swaps the active and previous version pointers and starts the earlier build. This is manual binary rollback, not automatic crash recovery or database rollback. settings-v3.json and its backup are copied before activation; WebView2 profile and other user data remain untouched. Future schema-changing versions need migration/rollback compatibility tests.
+- A check requires Git for Windows and access to the private repository through Git Credential Manager. An authentication or network failure appears in Settings. No tokens are stored by Activity.
+- A check runs without building, stopping playback or changing the active installation. It uses a temporary Git checkout. A portable copy can check directly. If there's a separate managed installation, launch **Activity (Local Updates)** to update it.
+- When an update is available, choose **Review update**. The updater fetches the manifest again and checks the offered commit. Review the version and full commit before authorizing a build. You can cancel.
+- Older managed 6.x versions open the separate updater immediately. Select **Beta** there in Settings before checking. An older portable download may require the new Windows package for its first update.
 
-## Release publication
-Only after owner-approved review and native Windows testing, commit updates/stable.json to main with schema 1, channel stable, approved true, increasing integer sequence, semver version and exact tested SHA already in main history. Never use a moving branch as a release target. No real manifest is included. No automatic publishing. Dependencies are direct-version-pinned in existing package.json but not transitively locked; resolve npm lockfile and signing before stable distribution. Local builds execute trusted repository/dependency code under your Windows account.
+## Build and activate
 
-## Acceptance (not yet run)
-- Bootstrap authenticates and builds; both native smoke reports pass.
-- Managed launcher opens existing settings; original unmanaged app remains.
-- Missing manifest reports no approved update; invalid/unapproved/non-ancestor commit is rejected.
-- Failed build/test or cancelled activation leaves active pointer unchanged.
-- Active session is never terminated by updater; activation requires explicit exit.
-- Approved test update activates a separate directory; rollback launches previous build.
-- No credentials stored by updater; no admin required.
-- Confirm Discord recognition independently on Windows; smoke tests do not prove it.
+The updater builds the selected revision from source on Windows x64. It needs Node.js 24 with npm, .NET 10 SDK x64, the .NET Framework 4.x compiler, Edge WebView2 Runtime and internet access to restore dependencies. Building runs the approved source and its dependencies under your account.
 
-## Existing managed installation: explicit preview validation
-Clone the reviewed feature branch to a separate directory and run INSTALL_PREVIEW.cmd. The candidate mode requires an existing managed install, preserves the current release sequence and keeps the prior binaries. It is not a stable publication. Once the candidate is validated, a separate approved stable manifest can be published to main. The original stable launcher remains in place; if launching a new executable itself throws, the active pointer is restored. Delayed crashes still require manual rollback.
+Native tests, the real WebView2 smoke test and the staged SHA-256 inventory must pass. A separate confirmation is required for installation. Stop any session and exit Activity completely, including the tray icon, before activation. The updater backs up settings, notes and SQLite data. It starts the selected build and checks for a rendered Player. If startup fails, it restores the previous managed pointer where available.
+
+A first installation from the portable build creates **Activity (Local Updates)** and retains the portable folder. Future launches should use that shortcut or `%LOCALAPPDATA%\Activity\LocalUpdates\Start Activity.cmd`. Existing user data remains under `%LOCALAPPDATA%\GameActivityLab`. The portable and managed versions share that data.
+
+## Recovery and local builds
+
+Exit the app and use `Rollback Activity.cmd` in the local updater folder to switch managed binaries. This leaves settings and the database as they are. The previous managed version must still exist. Keep a separate backup before testing a beta.
+
+For a reviewed clean checkout, `BOOTSTRAP_LOCAL_UPDATE.cmd` creates a managed installation. `INSTALL_PREVIEW.cmd` stages a reviewed local candidate for an existing managed installation and preserves the release sequence. Both require build and activation approvals.
+
+## Publishing an approved version
+
+Run Windows CI for the exact source revision and confirm approval first. The in-app feed is `updates/<channel>.json` on `main`. A GitHub tag or Releases entry alone cannot publish an in-app update.
+
+- Use schema 1, the matching channel, boolean approval, a globally increasing integer sequence, release version and full lowercase 40-character commit SHA.
+- Stable requires a commit in the history of `main`. Beta and Development require a commit in the history of `develop`. Merge the tested source there before advancing the feed in its own pull request. Keep the other channel files unchanged.
+- The client verifies membership, version and sequence before offering an update. The channel selection does not authorize a downgrade.
+- See [release trust](RELEASE_SECURITY.md) for optional local signature enforcement. With no configured key, trust depends on private GitHub access, repository maintainers, the pinned revision and explicit approval. Clients requiring signed releases reject unsigned manifests.
+
+## Checks
+
+`Build.ps1` runs the PowerShell updater against a temporary Git repository, including portable and managed installations, older versions, missing channels, failed approval, invalid ancestry and signature enforcement. WebView2 clicks the actual Settings button against the same isolated repository. No user installation is changed during these tests. GitHub credentials, activation on a particular PC, tray exit and manual rollback require that PC.

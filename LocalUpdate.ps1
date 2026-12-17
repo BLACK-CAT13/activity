@@ -266,7 +266,8 @@ try {
         $commit = $m.commit
         $version = $m.version
         $sequence = $m.sequence
-        if ($ExpectedCommit -and $ExpectedCommit -cne $commit) { throw 'The approved revision changed. Check for updates again.' }
+        $checkFailure='The approved revision changed. Check for updates again.'
+        if ($ExpectedCommit -and $ExpectedCommit -cne $commit) { throw $checkFailure }
         $releaseRef='refs/remotes/origin/main'
         $checkFailure='Could not fetch the release branch. Check GitHub access and your network connection.'
         if ($Channel -ne 'stable') {

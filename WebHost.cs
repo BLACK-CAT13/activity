@@ -74,11 +74,17 @@ internal sealed partial class MainWindow {
             await browser.ExecuteScriptAsync("Array.from(document.querySelectorAll('button')).find(b=>b.getAttribute('aria-label')==='Settings').click()");
             await Task.Delay(350);
             if(await browser.ExecuteScriptAsync("document.body.innerText.includes('Check for updates')")!="true")throw new IOException("Update settings missing.");
-            if(await browser.ExecuteScriptAsync("document.querySelector('[aria-label=\"Release channel\"]').value")!="\"beta\"")
-                throw new IOException("Beta build did not default to its own channel.");
+            string defaultChannel=BuildVersion.Contains("-beta.")?"beta":BuildVersion.Contains("-dev.")?"development":"stable";
+            if(await browser.ExecuteScriptAsync("document.querySelector('[aria-label=\"Release channel\"]').value")!=wire.Serialize(defaultChannel))
+                throw new IOException("This build did not default to its own release channel.");
+            if(defaultChannel!="beta"){
+                await browser.ExecuteScriptAsync("(()=>{const s=document.querySelector('[aria-label=\"Release channel\"]');s.value='beta';s.dispatchEvent(new Event('change',{bubbles:true}))})()");
+                await Task.Delay(150);
+            }
             await browser.ExecuteScriptAsync("document.querySelector('[data-check-updates]').click()");
-            for(int i=0; i<160 && window.updateOffer==null; i++){
+            for(int i=0; i<160; i++){
                 await Task.Delay(200);
+                if(window.updateOffer!=null && await browser.ExecuteScriptAsync("Boolean(document.querySelector('[data-review-update]'))")=="true")break;
                 if(await browser.ExecuteScriptAsync("Boolean(document.querySelector('[data-update-status=error]'))")=="true")
                     throw new IOException("In-app update check failed. "+await browser.ExecuteScriptAsync("document.querySelector('[data-update-status]').textContent"));
             }

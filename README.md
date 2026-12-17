@@ -1,16 +1,20 @@
-# Activity 7 · Player preview 6
+# Activity 7.0.0-beta.1
 
 Activity manages local activity sessions and timed rotations on Windows x64. The desktop application uses React inside WebView2, a self-contained .NET 10 host, and the existing .NET Framework worker. Compatibility is recorded manually. Session time reflects local worker segments.
 
-## Try the preview
+## Get the beta
 
-1. Exit the existing instance, including the tray icon. Back up `%LOCALAPPDATA%\GameActivityLab` before trying a preview on real data. The desktop preview uses your existing data directory.
+In Activity, open **Settings → Software updates → Beta → Check for updates**. Managed 6.x builds open the updater in a separate window. This release includes the Player from Preview 6 and checks for updates directly in Settings. The check requires Git for Windows with private repository access. Building an update also requires Node.js with npm and the .NET 10 SDK. [Update, installation and recovery guide](LOCAL_UPDATES.md).
+
+## Portable build
+
+1. Exit the existing instance, including the tray icon. Back up `%LOCALAPPDATA%\GameActivityLab` before trying a beta on real data. The desktop application uses your existing data directory.
 2. For a successful Windows CI run on this branch, download **Activity-Windows-x64** and unpack the artifact. Verify the inner ZIP against its supplied SHA-256 checksum. Extract the entire inner ZIP to a fresh folder and launch `GameActivityLab.exe`. Keep all DLLs, the UI folder and other files together. The Evergreen WebView2 runtime is required.
-3. To build from source, use the .NET 10 x64 SDK, .NET Framework 4.x compiler, Windows PowerShell, Node.js 24 with npm, WebView2 and network access. Run `BUILD_AND_RUN.cmd` from a writable checkout. Running `Build.ps1` alone builds and tests without launching a normal session.
+3. To build from source, use Git for Windows, the .NET 10 x64 SDK, .NET Framework 4.x compiler, Windows PowerShell, Node.js 24 with npm, WebView2 and network access. Run `BUILD_AND_RUN.cmd` from a writable checkout. Running `Build.ps1` alone builds and tests without launching a normal session.
 
-The preview does not enroll your machine in a new channel. The import scripts and original source manifest belong to the initial repository bootstrap. They are not part of setup.
+The beta defaults to the Beta channel unless you previously chose another channel. No update installs automatically. The import scripts and original source manifest belong to the initial repository bootstrap. They are not part of setup.
 
-## New in Preview 6
+## Player highlights
 
 - **Choose the cover for one game.** Hover over the center card and click the picture button. You can also right-click any visible cover or open **Game details → Edit cover**. Preview a bundled illustration, the original, or your own PNG, JPEG or WebP. Drop an image on the editor or choose **My image**. Drag to frame it, then choose **Save cover**. **Cancel** discards the draft. **Default → Save cover** removes the override, including the local copy of an imported image.
 - **Follow your queue.** Open **Queue** for the active countdown and estimated start of each upcoming title. The timer marks games beyond the cutoff. Estimates assume uninterrupted playback. Drag an upcoming game by its handle, click the handle for move controls, or focus it and use the arrow keys. Clear the queue filter before dragging. The padlock controls duration edits independently of game order. **Undo** and **Redo** also work here.

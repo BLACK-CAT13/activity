@@ -27,8 +27,10 @@ function SetFeed([string]$name,$manifest) {
     FixtureGit add updates
     FixtureGit commit -qm manifest
 }
-function AssertCheck($channel,$running,$expected,[string]$script=$scriptPath) {
-    $out=& $ps -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File $script -CheckOnly -RunningVersion $running -Channel $channel -Verbose
+function AssertCheck($channel,$running,$expected,[string]$script=$scriptPath,[string]$pin='') {
+    $extra=@()
+    if ($pin) { $extra=@('-ExpectedCommit',$pin) }
+    $out=& $ps -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File $script -CheckOnly -RunningVersion $running -Channel $channel -Verbose @extra
     $code=$LASTEXITCODE
     $lines=@($out | Where-Object {$_ -like 'ACTIVITY_CHECK *'})
     if ($lines.Count -ne 1) { throw "No unique result for $channel from $running. $out" }
@@ -73,6 +75,7 @@ $managedScript=Join-Path $managed 'LocalUpdate.ps1'
     ConvertTo-Json | Set-Content -Encoding UTF8 -LiteralPath $state
 $before=(Get-FileHash -LiteralPath $state).Hash
 AssertCheck 'beta' '6.2.1-beta.1' 'available' $managedScript
+AssertCheck 'beta' '6.2.1-beta.1' 'error' $managedScript $base
 AssertCheck 'beta' '6.0.1' 'managed'
 $beta.sequence=7
 SetFeed beta $beta
@@ -91,4 +94,4 @@ SetFeed beta $beta
 New-Item -ItemType File -Path (Join-Path $local 'require-signed-releases') | Out-Null
 AssertCheck 'beta' '6.2.1-beta.1' 'error' $managedScript
 if ((Get-FileHash -LiteralPath $state).Hash -cne $before) { throw 'A check changed the active installation.' }
-Write-Host 'PASS: managed 6.2.1 update, separate portable copy, sequence, approval, ancestry, signing policy and unchanged active state'
+Write-Host 'PASS: managed 6.2.1 update, changed revision rejection, separate portable copy, sequence, approval, ancestry, signing policy and unchanged active state'
