@@ -1,4 +1,4 @@
-# Activity 7 · Player preview 4
+# Activity 7 · Player preview 5
 
 Activity manages local activity sessions and timed rotations on Windows x64. The desktop application uses React inside WebView2, a self-contained .NET 10 host, and the existing .NET Framework worker. Compatibility is recorded manually. Session time reflects local worker segments.
 
@@ -10,13 +10,20 @@ Activity manages local activity sessions and timed rotations on Windows x64. The
 
 The preview does not enroll your machine in a new channel. The import scripts and original source manifest belong to the initial repository bootstrap. They are not part of setup.
 
+## Match the HTML Player
+
+Open the palette and select **Match preview** for the dark Player, labeled tabs, cover colors and illustrated cards. Text size, motion, display density, window frame and resource colors stay as configured. On upgrade, the old dark Summit or compact setup automatically switches to this look. **Previous look** restores the old appearance and navigation if you had saved settings. The earlier preferences remain intact.
+
+**Illustrated** uses the same 32 local illustrations on Windows and in the HTML. Games may share a design. **Originals** fits the full game artwork inside the card, with the illustration as a fallback. Library art remains independent. The Player's background, cover and controls respond to the selected game and window size.
+
+The standalone HTML opens with a sample rotation. Choose **Load solo sample** to see a solo run with no queue. This replaces the demo session and resets its queue. The desktop uses your games, queue and timers. In a solo run the ruler tracks minutes within the current hour. The arrows browse without switching games. **15 min** opens a timer for confirmation. In a rotation the ruler shows remaining time for the active game and **+15** extends an unlocked entry.
+
 ## What to explore
 
 - **Player** opens on your current game. Click or swipe a cover, use the wheel, or focus the row and press an arrow key to preview another title. **Back to live** returns to the current one. **Play now** switches workers without rearranging the queue. **Play from here** starts an idle rotation at that title. Earlier entries wait until the next cycle when repeat is on. With an empty queue, Activity suggests titles from your own catalogue.
 - **Timing** lets you explore a cycle before it starts. During a rotation, click the layers icon beside elapsed time to see the same strip. Hover for the scheduled time and drag to preview. The strip leaves the worker and elapsed time alone. Start estimates can change after a pause, a worker transition or a duration change.
 - **Find a game** searches the catalogue, favorites and recent titles. Use the plus button to append a title or the skip icon to put it next. **Queue** opens the lineup, duration fields, undo and redo.
 - **Session timer** stops the session after 1–1,440 minutes, after the current game, or at the end of this cycle. A countdown uses wall time, including pauses. Game and cycle boundaries follow rotation time. Skipping at a stop boundary ends the run. Repeat stays set for the next run. The timer resets when the session ends. It does not wake a sleeping PC.
-
 - **Studio** keeps the player, library and queue in one window. Drag a cover between upcoming games, use **+** to append it or choose **Play next**. The checkmark on a cover locates that game in the queue. Use **Expand library** beside the list toggle to fold the player down to a compact bar. Click a row to edit, lock or move it. Use the divider to resize the queue, then double-click to reset. My dashboard retains your custom widgets.
 - **Finish by** distributes whole minutes between upcoming games while protecting the current timer and locked entries. Review the plan before applying it. Pauses and worker transitions can change the estimated end. Repeat continues into the next cycle. Undo and redo keep up to 20 queue edits in memory. New edits clear redo and a new rotation clears both stacks.
 - **Theater** expands the current game with a horizontal queue and a focus view. Press Escape to leave focus, then again to return to the previous player. **Mini** shrinks the existing window to a movable player with optional always-on-top. Expand it to return to your previous workspace. These views share playback and queue state.

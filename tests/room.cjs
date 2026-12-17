@@ -185,7 +185,7 @@ const { chromium } = require('playwright'),
     await click('Stop');
     check((await state()).stopPolicy === 'off', 'stop disarms');
     await p.evaluate(() => {
-      localStorage.setItem('gal-preview-theme', JSON.stringify({ text: 120, mode: 'Dark', motion: false }));
+      localStorage.setItem('activity-appearance-v7', JSON.stringify({ theme: { text: 120, mode: 'Dark', motion: false } }));
     });
     await p.reload();
     await click('Start rotation');

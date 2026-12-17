@@ -43,6 +43,7 @@ internal sealed partial class MainWindow {
         window.Shown+=async delegate {try {for(int i=0;i<100&&!window.webReady&&window.webStartupError.Length==0;i++)await Task.Delay(250);if(!window.webReady)throw new IOException(window.webStartupError.Length>0?window.webStartupError:"WebView2 ready handshake timed out.");
             var browser=window.web.CoreWebView2;
             if(await browser.ExecuteScriptAsync("Boolean(document.querySelector('.play-room h1') && document.querySelector('.collection-stage') && document.querySelector('.player-dock'))")!="true")throw new IOException("Player did not render.");
+            if(await browser.ExecuteScriptAsync("(()=>{const tabs=[...document.querySelectorAll('.dest-main button span')];return document.querySelector('.room-wall')?.dataset.style==='Game cover' && tabs.length===5 && (innerWidth<=820 || tabs.every(t=>t.getBoundingClientRect().width>0))})()")!="true")throw new IOException("Default Player background or navigation mismatch.");
             await browser.ExecuteScriptAsync("document.querySelector('[aria-label=\"Studio\"]').click()");
             await Task.Delay(250);
             if(await browser.ExecuteScriptAsync("Boolean(document.querySelector('.desk .studio-player.idle h1') && document.querySelector('.desk-tracks') && document.querySelector('.studio-shelf'))")!="true")throw new IOException("Studio, queue or game browser missing.");
@@ -201,6 +202,15 @@ internal sealed partial class MainWindow {
                 new GameRule{Id="104",Name="Mix D",Path="d.exe"}
             };
             window.SendCatalogue();window.SendWebState();
+            await browser.ExecuteScriptAsync("document.querySelector('[aria-label=\"Overview\"]').click()");
+            await Task.Delay(220);
+            await browser.ExecuteScriptAsync("document.querySelector('[aria-label=\"Appearance\"]').click()");
+            await Task.Delay(150);
+            await browser.ExecuteScriptAsync("Array.from(document.querySelectorAll('.look-buttons button')).find(b=>b.textContent.trim()==='Match preview').click()");
+            await Task.Delay(180);
+            if(await browser.ExecuteScriptAsync("(()=>{const sleeve=document.querySelector('.game-case[aria-current] .illustrated .sleeve');const dock=document.querySelector('.player-dock')?.getBoundingClientRect();return !!sleeve && sleeve.dataset.cover===document.querySelector('.room-wall .sleeve')?.dataset.cover && !!document.querySelector('.appearance-player [aria-pressed=true]') && dock.width>=Math.min(innerWidth*.73, innerHeight*1.49)})()")!="true")throw new IOException("Player cover, backdrop or dock mismatch.");
+            await browser.ExecuteScriptAsync("document.querySelector('[aria-label=\"Close appearance\"]').click()");
+            await Task.Delay(100);
             await browser.ExecuteScriptAsync("document.querySelector('[aria-label=\"Rotation\"]').click()");
             await Task.Delay(200);
             if(await browser.ExecuteScriptAsync("document.querySelectorAll('.tape .clip').length===2")!="true")throw new IOException("Missing visual timeline.");
@@ -253,7 +263,7 @@ internal sealed partial class MainWindow {
             await browser.ExecuteScriptAsync("document.querySelector('[aria-label=\"Expand player\"]').click()");
             await Task.Delay(350);
             if(window.miniPlayer || window.Size!=originalSize || window.TopMost!=wasPinned || window.queue.Items.Count!=3)throw new IOException("Window or queue was not restored.");
-            result="PASS: Actual WebView2 player, selected start, unknown ID rejection, Studio, Theater, mini player, unpin/restore, insertion, redo, stale rejection, timeline, timed mix, atomic undo, duplicate rejection, rotation start/stop command and plan construction (no worker launched), profiles, consecutive distinct notes, editing and Save as new, plus existing dashboard/theme tests.";exit=0;
+            result="PASS: Actual WebView2 player, navigation, preview preset, cover and dock, selected start, unknown ID rejection, Studio, Theater, mini player, unpin/restore, insertion, redo, stale rejection, timeline, timed mix, atomic undo, duplicate rejection, rotation start/stop command and plan construction (no worker launched), profiles, consecutive distinct notes, editing and Save as new, plus existing dashboard/theme tests.";exit=0;
         }catch(Exception ex){result="FAIL: "+ex.Message;}finally{window.Close();}};Application.Run(window);}File.WriteAllText(report,result+Environment.NewLine);return exit;}
     private void SendNotes(string message=null,string savedId=null){try{PostWeb(new{type="notes",notes=NotesStore.Read(),message,savedId});}catch(Exception ex){PostWeb(new{type="notesError",message=ex.Message});}}
     private void PostWeb(object msg){if(!webReady||closing||web==null||web.CoreWebView2==null)return;try{web.CoreWebView2.PostWebMessageAsJson(wire.Serialize(msg));}catch(Exception ex){LocalStore.Log("web-message-error",ex.Message);}}

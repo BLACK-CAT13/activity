@@ -428,7 +428,7 @@ function ResourcePanel({ sample, history = [], metric, live, onDetails, full = f
       <div className="monitor-heading">
         <h2>{metric ? metrics[metric][0] : 'System resources'}</h2>
         <div className="monitor-heading-actions">
-          {live && sample && <span className="monitor-live">{stale ? 'Last sample' : 'Live'}</span>}
+          {live && sample && <span className="monitor-live">{window.activityDemo ? 'Demo' : stale ? 'Last sample' : 'Live'}</span>}
           {onDetails && (
             <button className="text-button" onClick={onDetails}>
               Full monitor →

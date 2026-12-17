@@ -1,5 +1,6 @@
 import React, { useMemo, useState, useRef, useEffect, useDeferredValue } from 'react';
 import { Art, Icon, Button, live, post } from './elements';
+import { IllustratedCover } from './covers';
 import { shelfItems } from './console';
 import { Sheet, Deadline } from './desk';
 import { Minutes, pauseText } from './sessions';
@@ -13,6 +14,15 @@ const blocked = (s) => s.startPending || s.queuePending || s.cleanupBlocked;
 const timerActive = (s) => s.running && s.stopPolicy && s.stopPolicy !== 'off';
 const timerEnds = (s, i) => s.stopPolicy === 'game' || (s.stopPolicy === 'cycle' && i === s.queue.length - 1);
 const toTime = (ms) => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+// Real game icons and landscape headers must never replace a chosen
+// illustration after the native cache responds. Use one source for both layers.
+function Cover({ app, id, poster = false }) {
+  return app.state.theme.playerCovers === 'Originals' ? (
+    <Art key={id} id={id} poster={poster} />
+  ) : (
+    <IllustratedCover game={app.game(id)} />
+  );
+}
 function Round({ label, icon, size = 19, children, className = '', ...props }) {
   return (
     <button type="button" className={'round-key ' + className} title={label} aria-label={label} {...props}>
@@ -51,7 +61,7 @@ function startHere(app, id) {
   } else app.start(id);
 }
 
-function TimerLabel({ s }) {
+function useCountdown(s) {
   const [now, update] = useState(Date.now);
   useEffect(() => {
     if (!s.stopAtUtc) return;
@@ -59,12 +69,15 @@ function TimerLabel({ s }) {
     const t = setInterval(() => update(Date.now()), 1000);
     return () => clearInterval(t);
   }, [s.stopAtUtc]);
-  if (s.stopPolicy === 'after') return <>{clock(Math.ceil((s.stopAtUtc - now) / 1000))}</>;
+  return s.stopPolicy === 'after' && s.stopAtUtc != null ? Math.max(0, Math.ceil((s.stopAtUtc - now) / 1000)) : null;
+}
+function TimerLabel({ s, countdown }) {
+  if (countdown !== null) return <>{clock(countdown)}</>;
   return <>{s.stopPolicy === 'game' ? 'After game' : s.stopPolicy === 'cycle' ? 'After cycle' : 'Timer'}</>;
 }
 function TimerSheet({ app, close }) {
   const s = app.state;
-  const [mins, set] = useState(30);
+  const [mins, set] = useState(s.playerSheet === 'timer15' ? 15 : 30);
   const valid = Number.isInteger(+mins) && +mins >= 1 && +mins <= 1440;
   function apply(mode) {
     post('sessionTimer', { id: s.current, revision: s.queueRevision, mode, ...(mode === 'after' ? { minutes: +mins } : {}) });
@@ -149,11 +162,11 @@ function TimerSheet({ app, close }) {
     </Sheet>
   );
 }
-function ResultsRow({ g, sub, children, onClick, label, active }) {
+function ResultsRow({ app, g, sub, children, onClick, label, active }) {
   return (
     <div className={'find-row' + (active ? ' focus-row' : '')}>
       <button className="find-title" onClick={onClick} aria-label={label + ' ' + g.name}>
-        <Art id={g.id} />
+        <Cover app={app} id={g.id} />
         <span>
           <b title={g.name}>{g.name}</b>
           <small>{sub}</small>
@@ -243,6 +256,7 @@ function Finder({ app, close, select }) {
               active = id === s.current;
             return (
               <ResultsRow
+                app={app}
                 key={g.id}
                 g={g}
                 active={active}
@@ -348,6 +362,7 @@ function Lineup({ app, select, close, open }) {
           )}
           {rows.map(({ x, i, g }) => (
             <ResultsRow
+              app={app}
               g={g}
               label="Preview"
               key={x.id}
@@ -512,7 +527,7 @@ function Deck({ app, rows, focus, choose, inspect }) {
               onClick={() => (first ? inspect() : choose(x.id))}
             >
               <div className="case-cover">
-                <Art id={x.id} />
+                <Cover app={app} id={x.id} poster />
                 <div className="case-print">
                   <b>{g.name}</b>
                   <span>
@@ -663,7 +678,7 @@ function CycleStrip({ app, id, choose }) {
       </div>
       {tip >= 0 && (
         <div className="cycle-tip" style={{ left: pct((item.start + item.end) / 2) }}>
-          <Art id={item.id} />
+          <Cover app={app} id={item.id} />
           <div>
             <b>{label}</b>
             <small>{detail}</small>
@@ -721,7 +736,36 @@ function TimeRail({ app, id, choose }) {
   );
 }
 
-function Dock({ app, id, open, choose }) {
+// For open-ended playback the ruler indicates minutes in the current hour.
+// It never invents a duration. A real stop timer replaces the hour ruler.
+function SoloRail({ s, countdown, open }) {
+  const elapsed = Math.max(0, s.elapsed || 0);
+  const openEnded = countdown == null;
+  const amount = openEnded ? (elapsed % 3600) / 3600 : elapsed / Math.max(1, elapsed + countdown);
+  const hint = openEnded
+    ? 'Minutes in the current hour. No time limit.'
+    : 'Elapsed session time and time left on the stop timer';
+  return (
+    <div className="play-progress solo-progress">
+      <button
+        type="button"
+        className="rail-mode"
+        title="Set a stop time"
+        aria-label="Set a stop time"
+        onClick={() => open('timer')}
+      >
+        <Icon name="clock" size={16} />
+      </button>
+      <time title="Elapsed">{clock(elapsed)}</time>
+      <div className="time-tape" title={hint} role="img" aria-label={hint} style={{ '--played': amount * 100 + '%' }}>
+        <i />
+        <b />
+      </div>
+      <time title={hint}>{openEnded ? 'Solo · No limit' : '−' + clock(countdown)}</time>
+    </div>
+  );
+}
+function Dock({ app, id, open, choose, rows, focus }) {
   const s = app.state,
     { current, total } = rotationTime(s);
   const running = s.running,
@@ -729,6 +773,7 @@ function Dock({ app, id, open, choose }) {
     paused = s.paused,
     editing = blocked(s),
     len = s.queue.length;
+  const countdown = useCountdown(s);
   const stopNext = timerEnds(s, current) || len === 1 || (!s.repeat && current === len - 1);
   const next = timed && !stopNext ? s.queue[(current + 1) % len] : null;
   const startLabel =
@@ -754,9 +799,7 @@ function Dock({ app, id, open, choose }) {
       {timed || canRotate ? (
         <TimeRail app={app} id={id} choose={choose} />
       ) : running ? (
-        <div className="dock-note">
-          Solo session <b>{clock(s.elapsed)}</b>
-        </div>
+        <SoloRail s={s} countdown={countdown} open={open} />
       ) : (
         <div className="dock-note">
           {!id
@@ -801,6 +844,16 @@ function Dock({ app, id, open, choose }) {
           ) : running ? (
             <Round label="Quick mix" icon="mix" onClick={() => app.setState({ mixOpen: true })} />
           ) : null}
+          {running && !timed && (
+            <Round
+              className="skip-key"
+              label="Preview previous cover"
+              icon="rewind"
+              size={23}
+              disabled={rows.length < 2}
+              onClick={() => choose(rows[wrap(focus - 1, rows.length)].id)}
+            />
+          )}
           {timed && (
             <Round
               className="skip-key"
@@ -821,6 +874,16 @@ function Dock({ app, id, open, choose }) {
           >
             {!running && <span>{name}</span>}
           </Round>
+          {running && !timed && (
+            <Round
+              className="skip-key"
+              label="Preview next cover"
+              icon="next"
+              size={23}
+              disabled={rows.length < 2}
+              onClick={() => choose(rows[wrap(focus + 1, rows.length)].id)}
+            />
+          )}
           {timed && (
             <Round
               className="skip-key"
@@ -846,6 +909,11 @@ function Dock({ app, id, open, choose }) {
         <div className="dock-wing dock-right">
           {running ? (
             <>
+              {!timed && !armed && (
+                <Round className="extend-key" label="Set a 15-minute stop timer" onClick={() => open('timer15')}>
+                  15 min
+                </Round>
+              )}
               {timed && !armed && (
                 <Round
                   className="extend-key"
@@ -863,9 +931,7 @@ function Dock({ app, id, open, choose }) {
                 aria-pressed={!!armed}
                 onClick={() => open('timer')}
               >
-                <span>
-                  <TimerLabel s={s} />
-                </span>
+                <span>{timed ? <TimerLabel s={s} countdown={countdown} /> : armed ? 'Edit timer' : 'Timer'}</span>
               </Round>
               <Round
                 className="stop-key"
@@ -913,7 +979,7 @@ export function PlayRoom({ app }) {
     previewGame(null);
   }, [s.current]);
   useEffect(() => {
-    if (!s.running && s.playerSheet === 'timer') close();
+    if (!s.running && ['timer', 'timer15'].includes(s.playerSheet)) close();
   }, [s.running, s.playerSheet]);
   const base = useMemo(() => {
     if (s.queue.length !== 1) return shelfItems(s, app, 'queue');
@@ -958,7 +1024,7 @@ export function PlayRoom({ app }) {
       <div className="room-wall" aria-hidden="true" data-style={s.theme.artStyle}>
         {s.theme.artStyle === 'Game cover' && id && (
           <div className="wall-art" key={id}>
-            <Art id={id} />
+            <Cover app={app} id={id} />
           </div>
         )}
       </div>
@@ -1023,8 +1089,8 @@ export function PlayRoom({ app }) {
           </div>
         )}
       </section>
-      <Dock app={app} id={id} choose={choose} open={open} />
-      {s.playerSheet === 'timer' && s.running && <TimerSheet key={s.current} app={app} close={close} />}
+      <Dock app={app} id={id} choose={choose} open={open} rows={rows} focus={focus} />
+      {['timer', 'timer15'].includes(s.playerSheet) && s.running && <TimerSheet key={s.current} app={app} close={close} />}
       {s.playerSheet === 'queue' && <Lineup app={app} open={open} select={select} close={close} />}
       {s.playerSheet === 'find' && <Finder app={app} select={select} close={close} />}
       {s.playerSheet === 'deadline' && <Deadline app={app} now={new Date()} close={close} />}

@@ -177,7 +177,10 @@ const path = require('node:path'),
       [1920, 1080, 100],
     ]) {
       await page.setViewportSize({ width, height });
-      await page.evaluate((text) => localStorage.setItem('gal-preview-theme', JSON.stringify({ text, mode: 'Dark' })), text);
+      await page.evaluate(
+        (text) => localStorage.setItem('activity-appearance-v7', JSON.stringify({ theme: { text, mode: 'Dark' } })),
+        text,
+      );
       await page.reload();
       for (const name of ['Overview', 'Library', 'Favorites', 'Rotation', 'History', 'Resources', 'Notes', 'Settings']) {
         if ((await page.locator('.play-room').count()) && ['Favorites', 'Resources', 'Notes'].includes(name)) {

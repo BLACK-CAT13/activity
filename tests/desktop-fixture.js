@@ -83,7 +83,7 @@
     profileDetails: [],
     monitorKnown: true,
     discord: null,
-    queue: initial,
+    queue: structuredClone(initial),
     repeat: true,
     favorites: [games[0].id, games[3].id],
     records,
@@ -95,7 +95,7 @@
       labels: days.map((_, i) => date(6 - i).toLocaleDateString('en', { weekday: 'short' })),
     },
     settings: { tray: true, real: true, recovery: true, discord: false },
-    appVersion: '7.0.0-preview.4',
+    appVersion: '7.0.0-preview.5',
     catalogueStatus: 'Sample catalogue',
     defaultMinutes: 60,
     metadataStatus: 'Illustrative store data',
@@ -120,6 +120,28 @@
     cores: [{ name: 'CPU / Core #1', load: 12 }],
   };
   const preview = !!window.activityDemo;
+  const soloTitles = [
+    ['Age of Empires II: Definitive Edition', 'Strategy', 2019],
+    ['AirportSim', 'Casual · Indie · Simulation', 2023],
+    ['Call of Duty', 'Action', 2022],
+    ['1000xRESIST', 'Adventure · Indie', 2024],
+    ['11-11: Memories Retold', 'Adventure · Casual', 2018],
+  ];
+  if (preview)
+    soloTitles.forEach(([name, genre, year], i) => {
+      const number = i + 33;
+      games.push({
+        name,
+        genre,
+        year,
+        id: number + '|game' + number + '.exe',
+        appId: String(number),
+        path: 'game' + number + '.exe',
+        installed: true,
+        rank: number,
+        status: 'Untested',
+      });
+    });
   const profiles = new Map([['Evening', { queue: initial.slice(0, 4), repeat: false, defaultMinutes: 45 }]]);
   const redo = [],
     undo = [],
@@ -209,6 +231,40 @@
     if (i < s.queue.length || (s.repeat && s.queue.length > 1)) start(s.queue[i % s.queue.length].id, true);
     else stop(true);
   };
+  // Only the offline preview supplies the sample selector. It is never
+  // included in the desktop package or sent through the WebView bridge.
+  if (preview) {
+    const swap = document.querySelector('#swap-sample');
+    let solo = false;
+    swap?.addEventListener('click', () => {
+      solo = !solo;
+      stop();
+      undo.length = redo.length = 0;
+      s.queueRevision++;
+      s.queue = solo ? [] : structuredClone(initial);
+      s.favorites = solo ? [] : [games[0].id, games[3].id];
+      // Put the sampled collection at the front of the installed list.
+      const catalogue = solo ? [...games.slice(32), ...games.slice(0, 32)] : games;
+      send('catalogue', { games: catalogue });
+      start(solo ? games[34].id : s.queue[1].id, !solo, solo ? 57 : 2245);
+      if (s.mini) postMessage({ op: 'windowCommand', action: 'expand' });
+      send('state', {
+        state: {
+          page: 'Overview',
+          studio: false,
+          theater: false,
+          board: false,
+          editDashboard: false,
+          detailId: null,
+          appearance: false,
+          playerSheet: null,
+          mixOpen: false,
+        },
+      });
+      state();
+      swap.textContent = solo ? 'Load rotation sample' : 'Load solo sample';
+    });
+  }
   const sampleAt = (i) =>
     send('resources', {
       sample: {

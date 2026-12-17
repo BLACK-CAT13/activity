@@ -52,6 +52,7 @@ const defaults = {
   mode: 'Dark',
   hue: 196,
   artStyle: 'Game cover',
+  playerCovers: 'Illustrated',
   tint: 0,
   cardTint: 0,
   linkTint: true,
@@ -70,6 +71,32 @@ const storage = (key, fallback) => {
     return fallback;
   }
 };
+// Player used to inherit a wallpaper and the collapsed state of a sidebar
+// that no longer exists. Keep those preferences intact for one-click restore.
+const appearanceKey = 'activity-appearance-v7';
+const oldTheme = storage('gal-preview-theme', null);
+const oldCompact = storage('activity-sidebar-mini', false) === true;
+const previousLook =
+  oldTheme || oldCompact
+    ? {
+        theme: { ...defaults, ...oldTheme, playerCovers: 'Originals' },
+        sidebarMini: oldCompact,
+      }
+    : null;
+const savedLook = storage(appearanceKey, null);
+function previewLook(current) {
+  const { motion, text, chrome, resourcePalette, density } = current;
+  return { theme: { ...defaults, motion, text, chrome, resourcePalette, density }, sidebarMini: false };
+}
+function loadAppearance() {
+  if (savedLook?.theme) return { theme: { ...defaults, ...savedLook.theme }, sidebarMini: savedLook.sidebarMini === true };
+  const theme = { ...defaults, ...oldTheme };
+  // Retire the old dark Player preset, with a reversible copy above. Keep
+  // user-selected light, OLED and system color modes on upgrade.
+  if (theme.mode === 'Dark' && (theme.artStyle === 'Summit' || oldCompact)) return previewLook(theme);
+  return { theme: { ...theme, artStyle: defaults.artStyle, playerCovers: defaults.playerCovers }, sidebarMini: false };
+}
+const initialLook = loadAppearance();
 const priorFilter = storage('gal-library-filter', 'All games');
 const pad = (n) => String(n).padStart(2, '0');
 const fmt = (n) => `${pad(Math.floor(n / 3600))}:${pad(Math.floor((n % 3600) / 60))}:${pad(n % 60)}`;
@@ -204,7 +231,7 @@ class App extends R.Component {
       profileRename: false,
       profilePending: false,
       rotationOrder: cleanOrder(storage('activity-rotation-tools', [])),
-      sidebarMini: storage('activity-sidebar-mini', false),
+      sidebarMini: initialLook.sidebarMini,
       notes: live ? [] : storage('activity-preview-notes', []),
       notesReady: !live,
       notesError: '',
@@ -213,7 +240,7 @@ class App extends R.Component {
       metadataStatus: 'Metadata not refreshed',
       page: 'Overview',
       appearance: false,
-      theme: { ...defaults, ...storage('gal-preview-theme', {}) },
+      theme: initialLook.theme,
       search: '',
       filter: types.includes(priorFilter) ? 'All games' : priorFilter,
       gameType: storage('activity-type', types.includes(priorFilter) ? priorFilter : 'All games'),
@@ -414,8 +441,14 @@ class App extends R.Component {
     if ((s.page === 'Library' || s.page === 'Favorites') && old.pageIndex !== s.pageIndex)
       document.querySelector('.main')?.scrollTo({ top: 0 });
     if (old.page !== s.page && s.page !== 'Overview' && s.editDashboard) this.setState({ editDashboard: false });
+    if (old.theme !== s.theme || old.sidebarMini !== s.sidebarMini) {
+      try {
+        localStorage.setItem(appearanceKey, JSON.stringify({ theme: s.theme, sidebarMini: s.sidebarMini }));
+      } catch {
+        this.toast('Could not save the appearance. Check local storage.');
+      }
+    }
     for (const [prop, key] of [
-      ['theme', 'gal-preview-theme'],
       ['queue', 'gal-preview-queue'],
       ['favorites', 'gal-preview-favorites'],
       ['settings', 'gal-preview-settings'],
@@ -433,7 +466,6 @@ class App extends R.Component {
       if (
         (!live ||
           [
-            'theme',
             'pageSize',
             'genreFilter',
             'sortOrder',
@@ -531,15 +563,7 @@ class App extends R.Component {
       localStorage.setItem('activity-rotation-tools', JSON.stringify(rotationOrder));
     } catch {}
   };
-  toggleSidebar = () => {
-    this.setState((s) => {
-      const sidebarMini = !s.sidebarMini;
-      try {
-        localStorage.setItem('activity-sidebar-mini', JSON.stringify(sidebarMini));
-      } catch {}
-      return { sidebarMini };
-    });
-  };
+  toggleSidebar = () => this.setState((s) => ({ sidebarMini: !s.sidebarMini }));
   go = (page) =>
     this.setState({
       page,
@@ -1902,7 +1926,7 @@ class App extends R.Component {
                 Customize appearance
               </Button>
               <p className="footnote">
-                {live
+                {live && !window.activityDemo
                   ? 'Settings are saved locally. Artwork is cached automatically.'
                   : 'Settings are saved for the design preview only.'}
               </p>
@@ -1944,6 +1968,38 @@ class App extends R.Component {
           <button className="icon-btn" aria-label="Close appearance" onClick={() => this.setState({ appearance: false })}>
             <Icon name="close" />
           </button>
+        </div>
+        <div className="appearance-player">
+          <div>
+            <strong>Player covers</strong>
+            <div className="segmented">
+              {['Illustrated', 'Originals'].map((choice) => (
+                <button
+                  key={choice}
+                  className={t.playerCovers === choice ? 'selected' : ''}
+                  aria-pressed={t.playerCovers === choice}
+                  onClick={() => this.theme('playerCovers', choice)}
+                >
+                  {choice}
+                </button>
+              ))}
+            </div>
+          </div>
+          <p>
+            {t.playerCovers === 'Illustrated'
+              ? 'Illustrations from the preview, matched by title and genre.'
+              : 'Use game artwork when available. Wide banners fit inside the cover.'}
+          </p>
+          <div className="look-buttons">
+            <Button icon="palette" onClick={() => this.setState(previewLook(t))}>
+              Match preview
+            </Button>
+            {previousLook && (
+              <Button icon="undo" onClick={() => this.setState(previousLook)}>
+                Previous look
+              </Button>
+            )}
+          </div>
         </div>
         <div className="appearance-main">
           <div>
@@ -2118,7 +2174,7 @@ class App extends R.Component {
           </div>
         </div>
         <div className="popover-footer">
-          <Button onClick={() => this.setState({ theme: { ...defaults } })}>Reset defaults</Button>
+          <Button onClick={() => this.setState({ theme: { ...defaults }, sidebarMini: false })}>Reset defaults</Button>
           <span className="small muted">Saved automatically</span>
           <Button kind="primary" onClick={() => this.setState({ appearance: false })}>
             Done

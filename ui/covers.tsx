@@ -1,19 +1,20 @@
 import React from 'react';
-// These abstract genre motifs are local placeholders, never downloaded as store art.
+// Local illustrations are shared by the Player and offline fallbacks.
+// Match by title first. IDs differ between the offline preview and a desktop catalogue.
 const themes = [
-  /elden ring|souls|skyrim|dark fantasy/i,
+  /elden ring|age of empires|souls|skyrim|dark fantasy/i,
   /cyberpunk|deus ex/i,
   /hollow knight/i,
   /baldur|dragon|warcraft|diablo/i,
   /hades|mythology/i,
   /red dead|western|outlaws/i,
   /forza|need for speed|racing|asphalt|driving|dirt rally/i,
-  /outer wilds|starfield|astroneer|space/i,
+  /outer wilds|starfield|astroneer|space|airportsim/i,
   /stardew|animal crossing|farming|farm simulator/i,
-  /doom|quake|apocalypse/i,
+  /call of duty|battlefield|doom|quake|apocalypse/i,
   /portal|robot|mech|titanfall/i,
   /disco elysium|noire|alan wake|detective/i,
-  /control|mirror.s edge/i,
+  /1000xresist|control|mirror.s edge/i,
   /sifu|street fighter|tekken|kung fu|martial arts/i,
   /horizon zero dawn|forbidden west|jurassic/i,
   /stray|cats?\b/i,
@@ -22,7 +23,7 @@ const themes = [
   /ori and|wisps/i,
   /tunic|fox/i,
   /celeste|summit|climb/i,
-  /journey|desert/i,
+  /11-11: memories retold|journey|desert/i,
   /death stranding|hiking/i,
   /lies of p|clockwork/i,
   /limbo|moonlight/i,
@@ -34,9 +35,40 @@ const themes = [
   /terraria|pixel|minecraft/i,
   /grand theft|saints row/i,
 ];
+// A stable title hash keeps the same cover across machines, duplicate rules
+// and the standalone preview. Descriptive metadata may supply a closer match.
+const genreSets = [
+  [/sports|racing|driving/i, [6]],
+  [/strategy|historical/i, [0, 3, 5, 16]],
+  [/simulation|casual|farming/i, [8, 19, 21, 30]],
+  [/horror|survival/i, [11, 22, 24, 25, 26]],
+  [/rpg|role.playing|fantasy/i, [0, 2, 3, 4, 16, 18, 23, 29]],
+  [/shoot|fps|action/i, [1, 9, 10, 12, 13, 25, 28]],
+  [/puzzle|platform/i, [2, 10, 17, 18, 19, 20, 24, 30]],
+];
+function illustration(g) {
+  const name = String(g.name || '')
+    .normalize('NFKC')
+    .toLowerCase()
+    .trim();
+  const match = themes.findIndex((t) => t.test(name));
+  if (match >= 0) return match;
+  let h = 29;
+  for (const ch of name) h = (Math.imul(h, 31) + ch.codePointAt(0)) >>> 0;
+  h = Math.imul(h ^ (h >>> 16), 0x45d9f3b) >>> 0;
+  const group = genreSets.find(([kind]) => kind.test(g.genre || ''))?.[1];
+  return group ? group[h % group.length] : h % 32;
+}
 let shelf = new Map();
 export function setShelf(games) {
-  shelf = new Map(games.map((g) => [g.id, themes.findIndex((test) => test.test(g.name))]));
+  shelf = new Map(games.map((g) => [g.id, illustration(g)]));
+}
+export function IllustratedCover({ game }) {
+  return (
+    <div className="art placeholder illustrated" aria-hidden="true">
+      <Sleeve id={game.id} seed={0} />
+    </div>
+  );
 }
 export function Sleeve({ id, seed }) {
   const n = shelf.get(id);

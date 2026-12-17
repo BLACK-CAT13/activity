@@ -516,7 +516,11 @@ function NotesPage({ game, state, onChange, onAction }) {
               </div>
             </div>
           )}
-          <p className="small muted">Notes stay on this device. Unfinished drafts reopen automatically.</p>
+          <p className="small muted">
+            {window.activityDemo
+              ? 'Use sample text. Saved examples reset on reload.'
+              : 'Notes stay on this device. Unfinished drafts reopen automatically.'}
+          </p>
           {state.draftError && <p role="alert">{state.draftError}</p>}
           {state.notesError && (
             <p className="small" role="alert">

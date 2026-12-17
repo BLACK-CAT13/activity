@@ -142,13 +142,13 @@ class Art extends R.PureComponent {
     }
   }
   render() {
-    let { id, className = '', ...rest } = this.props;
+    let { id, className = '', poster = false, ...rest } = this.props;
     const src = this.state.url;
     let code = 29;
     for (const char of String(id)) code = (code * 31 + char.charCodeAt(0)) >>> 0;
     code = Math.imul(code ^ (code >>> 16), 0x45d9f3b) >>> 0;
     const hue = code % 360;
-    return src ? (
+    const image = src && (
       <img
         ref={(el) => (this.el = el)}
         loading="lazy"
@@ -160,13 +160,26 @@ class Art extends R.PureComponent {
         }}
         onError={() => {
           artCache[id] = '';
-          this.setState({ url: '' });
+          for (const listener of artListeners) listener(id, '');
         }}
         alt=""
         draggable={false}
         {...rest}
       />
-    ) : (
+    );
+    if (src) {
+      // Preserve the full logo and focal point. Fill letterboxing with a
+      // defocused copy of the same cached resource.
+      return poster ? (
+        <div className="art fitted-poster" aria-hidden="true">
+          <img className="poster-backfill" alt="" src={src} draggable={false} />
+          {image}
+        </div>
+      ) : (
+        image
+      );
+    }
+    return (
       <div
         ref={(el) => (this.el = el)}
         className={'art placeholder ' + className}
