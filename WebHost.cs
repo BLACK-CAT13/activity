@@ -40,12 +40,26 @@ internal sealed partial class MainWindow {
         } catch(Exception ex){webStartupError=ex.Message;LocalStore.Log("webview-start-error",ex.Message);if(LocalStore.TestMode)return;MessageBox.Show(this,"The modern interface could not start. Install or repair the Microsoft Edge WebView2 Runtime and retry.\n\n"+ex.Message,"Activity",MessageBoxButtons.OK,MessageBoxIcon.Error);Close();}
     }
     internal static int RunWebSmoke(string report){int exit=1;string result="WebView2 startup did not complete.";using(var window=new MainWindow()){
-        window.Shown+=async delegate {try {for(int i=0;i<100&&!window.webReady&&window.webStartupError.Length==0;i++)await Task.Delay(250);if(!window.webReady)throw new IOException(window.webStartupError.Length>0?window.webStartupError:"WebView2 ready handshake timed out.");
-            string js=await window.web.CoreWebView2.ExecuteScriptAsync("Boolean(document.querySelector('.shell') && document.querySelector('h1') && document.querySelector('h1').textContent==='Overview' && document.body.innerText.includes('No active session'))");
-            if(js!="true")throw new IOException("Expected idle overview was not rendered.");
+        window.Shown+=async delegate {try {
+            // A cold WebView runs on a newly created profile. Keep the overall
+            // smoke-test deadline and require the real bridge handshake.
+            for(int i=0;i<240&&!window.webReady&&window.webStartupError.Length==0;i++)await Task.Delay(250);
+            if(!window.webReady)throw new IOException(window.webStartupError.Length>0?window.webStartupError:
+                (window.web?.CoreWebView2==null?"WebView2 runtime initialization timed out.":"WebView2 ready handshake timed out after runtime initialization."));
             var browser=window.web.CoreWebView2;
+            if(await browser.ExecuteScriptAsync("Boolean(document.querySelector('.play-room h1') && document.querySelector('.collection-stage') && document.querySelector('.player-dock'))")!="true")throw new IOException("Player did not render.");
+            if(await browser.ExecuteScriptAsync("(()=>{const tabs=[...document.querySelectorAll('.dest-main button span')];return document.querySelector('.room-wall')?.dataset.style==='Game cover' && tabs.length===5 && (innerWidth<=820 || tabs.every(t=>t.getBoundingClientRect().width>0))})()")!="true")throw new IOException("Default Player background or navigation mismatch.");
+            await browser.ExecuteScriptAsync("document.querySelector('[aria-label=\"Studio\"]').click()");
+            await Task.Delay(250);
+            if(await browser.ExecuteScriptAsync("Boolean(document.querySelector('.desk .studio-player.idle h1') && document.querySelector('.desk-tracks') && document.querySelector('.studio-shelf'))")!="true")throw new IOException("Studio, queue or game browser missing.");
+            await browser.ExecuteScriptAsync("document.querySelector('[aria-label=\"Theater\"]').click()");
+            await Task.Delay(250);
+            string js=await browser.ExecuteScriptAsync("Boolean(document.querySelector('.shell') && document.querySelector('h1') && document.querySelector('.home-screen .feature.idle') && document.querySelector('.rail') && document.querySelector('.mast nav') && !document.querySelector('.sidebar') && document.querySelector('.kicker').textContent.includes('No active session'))");
+            if(js!="true")throw new IOException("Expected idle theater was not rendered.");
+            await browser.ExecuteScriptAsync("Array.from(document.querySelectorAll('button')).find(b=>b.textContent.trim()==='My dashboard').click()");
+            await Task.Delay(250);
             if(await browser.ExecuteScriptAsync("Boolean(!document.querySelector('.topbar') && document.querySelector('.activity-dashboard') && document.querySelector('.resource-panel') && !document.querySelector('.panel.recent'))")!="true")throw new IOException("Default dashboard or header regression.");
-            await browser.ExecuteScriptAsync("Array.from(document.querySelectorAll('button')).find(b=>b.textContent.trim()==='Customize dashboard').click()");
+            await browser.ExecuteScriptAsync("document.querySelector('[aria-label=\"Customize dashboard\"]').click()");
             await Task.Delay(350);
             if(await browser.ExecuteScriptAsync("Boolean(document.querySelector('.dashboard-edit') && document.querySelector('.widget-resize'))")!="true")throw new IOException("Dashboard customization mode did not open.");
             await browser.ExecuteScriptAsync("Array.from(document.querySelectorAll('button')).find(b=>b.textContent.trim()==='Add widget').click()");
@@ -60,6 +74,23 @@ internal sealed partial class MainWindow {
             await browser.ExecuteScriptAsync("Array.from(document.querySelectorAll('button')).find(b=>b.getAttribute('aria-label')==='Settings').click()");
             await Task.Delay(350);
             if(await browser.ExecuteScriptAsync("document.body.innerText.includes('Check for updates')")!="true")throw new IOException("Update settings missing.");
+            string defaultChannel=BuildVersion.Contains("-beta.")?"beta":BuildVersion.Contains("-dev.")?"development":"stable";
+            if(await browser.ExecuteScriptAsync("document.querySelector('[aria-label=\"Release channel\"]').value")!=window.wire.Serialize(defaultChannel))
+                throw new IOException("This build did not default to its own release channel.");
+            if(defaultChannel!="beta"){
+                await browser.ExecuteScriptAsync("(()=>{const s=document.querySelector('[aria-label=\"Release channel\"]');s.value='beta';s.dispatchEvent(new Event('change',{bubbles:true}))})()");
+                await Task.Delay(150);
+            }
+            await browser.ExecuteScriptAsync("document.querySelector('[data-check-updates]').click()");
+            for(int i=0; i<160; i++){
+                await Task.Delay(200);
+                if(window.updateOffer!=null && await browser.ExecuteScriptAsync("Boolean(document.querySelector('[data-review-update]'))")=="true")break;
+                if(await browser.ExecuteScriptAsync("Boolean(document.querySelector('[data-update-status=error]'))")=="true")
+                    throw new IOException("In-app update check failed. "+await browser.ExecuteScriptAsync("document.querySelector('[data-update-status]').textContent"));
+            }
+            if(window.updateOffer?.Channel!="beta" ||
+                await browser.ExecuteScriptAsync("Boolean(document.querySelector('[data-update-status=available]')?.textContent.includes('999.0.0-beta.1') && document.querySelector('[data-review-update]'))")!="true")
+                throw new IOException("Beta check did not offer the isolated release in Settings.");
             // Exercise real rendered components with isolated, explicitly synthetic telemetry.
             window.PostWeb(new{type="resources",sample=new ResourceSample{timestamp=DateTime.UtcNow.ToString("o"),cpu=8,cpuTemp=51,ram=40,ramUsed=12.8,ramTotal=32,gpu=3,gpuTemp=38,vram=18,vramUsed=2.2,vramTotal=12,gpuPower=16,gpuClock=405,gpuFanRpm=0,cpuName="CPU fixture",gpuName="GPU fixture",cores=new[]{new CoreReading{name="CPU / Core #1",load=12}}}});
             await browser.ExecuteScriptAsync("Array.from(document.querySelectorAll('button')).find(b=>b.getAttribute('aria-label')==='Resources').click()");
@@ -72,7 +103,9 @@ internal sealed partial class MainWindow {
             }
             await browser.ExecuteScriptAsync("Array.from(document.querySelectorAll('button')).find(b=>b.getAttribute('aria-label')==='Overview').click()");
             await Task.Delay(200);
-            await browser.ExecuteScriptAsync("Array.from(document.querySelectorAll('button')).find(b=>b.textContent.trim()==='Customize dashboard').click()");
+            await browser.ExecuteScriptAsync("document.querySelector('[aria-label=\"Session status\"]').click()");
+            await Task.Delay(100);
+            await browser.ExecuteScriptAsync("Array.from(document.querySelectorAll('.diagnostics button')).find(b=>b.textContent.trim()==='Customize dashboard').click()");
             await Task.Delay(150);
             foreach(int width in new[]{900,1360}){
                 window.Size=new System.Drawing.Size(width,740);
@@ -108,12 +141,16 @@ internal sealed partial class MainWindow {
             // Isolated UX tests use real bridge handlers and never launch workers.
             await browser.ExecuteScriptAsync("Array.from(document.querySelectorAll('button')).find(b=>b.getAttribute('aria-label')==='Appearance')?.click()");
             await Task.Delay(100);
-            await browser.ExecuteScriptAsync("document.querySelector('[aria-label=\"Collapse sidebar\"]').click()");
+            await browser.ExecuteScriptAsync("document.querySelector('[aria-label=\"Session status\"]').click()");
+            await Task.Delay(140);
+            await browser.ExecuteScriptAsync("Array.from(document.querySelectorAll('.diagnostics button')).find(b=>b.textContent.trim()==='Compact navigation').click()");
             await Task.Delay(100);
-            if(await browser.ExecuteScriptAsync("Boolean(document.querySelector('.sidebar-mini')&&document.querySelector('[aria-label=\"Notes\"]'))")!="true")throw new IOException("Compact sidebar regression.");
-            await browser.ExecuteScriptAsync("document.querySelector('[aria-label=\"Expand sidebar\"]').click()");
+            if(await browser.ExecuteScriptAsync("Boolean(document.querySelector('.tight-nav')&&document.querySelector('[aria-label=\"Notes\"]'))")!="true")throw new IOException("Compact navigation regression.");
+            await browser.ExecuteScriptAsync("Array.from(document.querySelectorAll('.diagnostics button')).find(b=>b.textContent.trim()==='Expand navigation').click()");
+            await Task.Delay(130);
+            await browser.ExecuteScriptAsync("document.querySelector('[aria-label=\"Session status\"]').click()");
             await Task.Delay(100);
-            if(await browser.ExecuteScriptAsync("Boolean(!document.querySelector('.sidebar-mini'))")!="true")throw new IOException("Sidebar expansion regression.");
+            if(await browser.ExecuteScriptAsync("Boolean(!document.querySelector('.tight-nav'))")!="true")throw new IOException("Expanded navigation regression.");
             window.ReplaceQueue(new[]{new GameRule{Id="101",Name="Fixture A",Path="a.exe",Minutes=31,DurationLocked=true},new GameRule{Id="102",Name="Fixture B",Path="b.exe",Minutes=47}});
             window.SendCatalogue();window.SendWebState();
             await browser.ExecuteScriptAsync("document.querySelector('[aria-label=\"Rotation\"]').click()");
@@ -121,6 +158,12 @@ internal sealed partial class MainWindow {
             await browser.ExecuteScriptAsync("Array.from(document.querySelectorAll('button')).find(b=>b.textContent.trim()==='Start rotation').click()");
             await Task.Delay(250);
             if(window.rotation==null||window.rotation.Current.Id!="101"||window.session!=null)throw new IOException("Start rotation UI-to-backend command regression.");
+            await browser.ExecuteScriptAsync("window.chrome.webview.postMessage({op:'fitQueue',minutes:54,activeId:'101|a.exe',revision:"+window.queueRevision+"})");
+            await Task.Delay(180);
+            if(window.rotation.Current.Id!="101" || window.rotation.Next.Minutes!=54)throw new IOException("Budget changed active title or failed to update upcoming time.");
+            await browser.ExecuteScriptAsync("window.chrome.webview.postMessage({op:'undo'})");
+            await Task.Delay(180);
+            if(window.rotation.Next.Minutes!=47)throw new IOException("Live budget undo failed.");
             await browser.ExecuteScriptAsync("window.chrome.webview.postMessage({op:'stop'})");
             await Task.Delay(180);
             if(window.rotation!=null)throw new IOException("Rotation stop command regression.");
@@ -174,7 +217,97 @@ internal sealed partial class MainWindow {
             await browser.ExecuteScriptAsync("Array.from(document.querySelectorAll('button')).find(b=>b.textContent.trim()==='Save as new').click()");
             await Task.Delay(250);
             if(NotesStore.Read().Count!=3||NotesStore.Read().Count(n=>n.title=="Updated UX note")!=2)throw new IOException("Save as new did not create a distinct note.");
-            result="PASS: Actual WebView2 workspace, rotation start/stop command and plan construction (no worker launched), profiles, consecutive distinct notes, editing and Save as new, plus existing dashboard/theme tests.";exit=0;
+            // The new editor and the WebView2 bridge are exercised against the same private test profile.
+            window.ReplaceQueue(new[]{new GameRule{Id="101",Name="Fixture A",Path="a.exe",Minutes=31,DurationLocked=true},new GameRule{Id="102",Name="Fixture B",Path="b.exe",Minutes=47}});
+            window.all=new List<GameRule>{
+                new GameRule{Id="103",Name="Mix C",Path="c.exe"},
+                new GameRule{Id="104",Name="Mix D",Path="d.exe"}
+            };
+            window.SendCatalogue();window.SendWebState();
+            await browser.ExecuteScriptAsync("document.querySelector('[aria-label=\"Overview\"]').click()");
+            await Task.Delay(220);
+            await browser.ExecuteScriptAsync("document.querySelector('[aria-label=\"Appearance\"]').click()");
+            await Task.Delay(150);
+            await browser.ExecuteScriptAsync("Array.from(document.querySelectorAll('.look-buttons button')).find(b=>b.textContent.trim()==='Match preview').click()");
+            await Task.Delay(180);
+            if(await browser.ExecuteScriptAsync("(()=>{const sleeve=document.querySelector('.game-case[aria-current] .illustrated .sleeve');const dock=document.querySelector('.player-dock')?.getBoundingClientRect();return !!sleeve && sleeve.dataset.cover===document.querySelector('.room-wall .sleeve')?.dataset.cover && !!document.querySelector('.appearance-player [aria-pressed=true]') && dock.width>=Math.min(innerWidth*.73, innerHeight*1.49)})()")!="true")throw new IOException("Player cover, backdrop or dock mismatch.");
+            await browser.ExecuteScriptAsync("document.querySelector('[aria-label=\"Close appearance\"]').click()");
+            await Task.Delay(100);
+            // Exercise the published controls and local IndexedDB store in the isolated WebView profile.
+            await browser.ExecuteScriptAsync("document.querySelector('.cover-edit').click()");
+            for(int i=0;i<40 && await browser.ExecuteScriptAsync("document.querySelectorAll('.cover-options button').length===32")!="true";i++)await Task.Delay(75);
+            if(await browser.ExecuteScriptAsync("document.querySelectorAll('.cover-options button').length===32")!="true")throw new IOException("Cover choices unavailable.");
+            await browser.ExecuteScriptAsync("document.querySelectorAll('.cover-options button')[16].click()");
+            await Task.Delay(100);
+            await browser.ExecuteScriptAsync("document.querySelector('.desk-sheet footer .primary').click()");
+            for(int i=0;i<40 && await browser.ExecuteScriptAsync("!document.querySelector('.cover-composer')")!="true";i++)await Task.Delay(75);
+            if(await browser.ExecuteScriptAsync("Boolean(!document.querySelector('.cover-composer') && document.querySelector('.game-case[aria-current] [data-cover=\"16\"]') && document.querySelector('.room-wall [data-cover=\"16\"]'))")!="true")throw new IOException("Saving the cover did not update the selected card and backdrop.");
+            await browser.ExecuteScriptAsync("document.querySelector('[aria-label=\"Open play queue\"]').click()");
+            await Task.Delay(150);
+            if(await browser.ExecuteScriptAsync("Boolean(document.querySelector('.play-list .line-grip:enabled'))")!="true")throw new IOException("Player queue controls stayed disabled after rotation stop.");
+            await browser.ExecuteScriptAsync("document.querySelector('.play-list .line-grip').click()");
+            await Task.Delay(120);
+            await browser.ExecuteScriptAsync("document.querySelector('.line-moves button:last-child').click()");
+            await Task.Delay(220);
+            if(((GameRule)window.queue.Items[0]).Id!="102")throw new IOException("Player queue did not move the first item to the end.");
+            await browser.ExecuteScriptAsync("document.querySelector('.lineup-info [aria-label=\"Undo\"]').click()");
+            await Task.Delay(220);
+            if(((GameRule)window.queue.Items[0]).Id!="101" || !((GameRule)window.queue.Items[0]).DurationLocked)throw new IOException("Player queue undo lost the original order or lock.");
+            await browser.ExecuteScriptAsync("document.querySelector('[aria-label=\"Close dialog\"]').click()");
+            await Task.Delay(120);
+            await browser.ExecuteScriptAsync("document.querySelector('[aria-label=\"Rotation\"]').click()");
+            await Task.Delay(200);
+            if(await browser.ExecuteScriptAsync("document.querySelectorAll('.tape .clip').length===2")!="true")throw new IOException("Missing visual timeline.");
+            await browser.ExecuteScriptAsync("Array.from(document.querySelectorAll('button')).find(b=>b.textContent.trim()==='Quick mix').click()");
+            await Task.Delay(160);
+            if(await browser.ExecuteScriptAsync("document.querySelectorAll('.mix-picks>div').length===2")!="true")throw new IOException("Mix did not exclude the current queue.");
+            await browser.ExecuteScriptAsync("(()=>{let e=document.querySelector('[aria-label=\"Mix minutes\"]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e,'61');e.dispatchEvent(new Event('input',{bubbles:true}));})()");
+            await Task.Delay(140);
+            await browser.ExecuteScriptAsync("document.querySelector('.mix-dialog footer .primary').click()");
+            await Task.Delay(320);
+            var afterMix=window.queue.Items.Cast<GameRule>().ToArray();
+            if(afterMix.Length!=4 || afterMix[2].Minutes!=31 || afterMix[3].Minutes!=30 || afterMix.Select(g=>g.Id).Distinct().Count()!=4)throw new IOException("Timed mix did not add two unique games with exact minutes.");
+            await browser.ExecuteScriptAsync("window.chrome.webview.postMessage({op:'undo'})");
+            await Task.Delay(180);
+            if(window.queue.Items.Count!=2)throw new IOException("Timed mix did not undo atomically.");
+            int beforeInvalid=window.queueRevision;
+            await browser.ExecuteScriptAsync("window.chrome.webview.postMessage({op:'mix',ids:['103|c.exe','103|c.exe'],minutes:60,revision:"+beforeInvalid+"})");
+            await Task.Delay(180);
+            if(window.queue.Items.Count!=2||window.queueRevision!=beforeInvalid)throw new IOException("Duplicate mix was not rejected atomically.");
+            await browser.ExecuteScriptAsync("window.chrome.webview.postMessage({op:'insert',id:'103|c.exe',at:1,minutes:23,activeId:'',revision:"+window.queueRevision+"})");
+            await Task.Delay(180);
+            if(window.queue.Items.Count!=3 || ((GameRule)window.queue.Items[1]).Id!="103" || ((GameRule)window.queue.Items[1]).Minutes!=23 || window.redoQueue.Count!=0)throw new IOException("Positioned insertion regression.");
+            await browser.ExecuteScriptAsync("document.querySelector('[aria-label=\"Studio\"]').click()");
+            await Task.Delay(180);
+            await browser.ExecuteScriptAsync("document.querySelector('[aria-label=\"Undo queue change\"]').click()");
+            await Task.Delay(200);
+            if(window.queue.Items.Count!=2 || ((GameRule)window.queue.Items[1]).Id!="102")throw new IOException("Studio undo regression.");
+            await browser.ExecuteScriptAsync("document.querySelector('[aria-label=\"Redo queue change\"]').click()");
+            await Task.Delay(220);
+            if(window.queue.Items.Count!=3 || ((GameRule)window.queue.Items[1]).Id!="103")throw new IOException("Studio redo regression.");
+            await browser.ExecuteScriptAsync("window.chrome.webview.postMessage({op:'insert',id:'104|d.exe',at:1,minutes:23,activeId:'',revision:"+beforeInvalid+"})");
+            await Task.Delay(140);
+            if(window.queue.Items.Count!=3)throw new IOException("Stale drop should have been rejected.");
+            await browser.ExecuteScriptAsync("window.chrome.webview.postMessage({op:'rotateFrom',id:'not-a-catalogue-id',activeId:'',revision:"+window.queueRevision+"})");
+            await Task.Delay(160);
+            if(window.rotation!=null || window.session!=null)throw new IOException("Out-of-queue playback was accepted.");
+            await browser.ExecuteScriptAsync("window.chrome.webview.postMessage({op:'rotateFrom',id:'103|c.exe',activeId:'',revision:"+window.queueRevision+"})");
+            await Task.Delay(180);
+            if(window.rotation?.Current.Id!="103" || window.session!=null)throw new IOException("Selected queue start failed.");
+            await browser.ExecuteScriptAsync("window.chrome.webview.postMessage({op:'stop'})");
+            await Task.Delay(180);
+            var originalSize=window.Size;
+            bool wasPinned=window.TopMost;
+            await browser.ExecuteScriptAsync("document.querySelector('[aria-label=\"Mini player\"]').click()");
+            await Task.Delay(400);
+            if(!window.miniPlayer || !window.TopMost || window.Width>=originalSize.Width || await browser.ExecuteScriptAsync("Boolean(document.querySelector('.mini-player'))")!="true")throw new IOException("Mini player window did not open.");
+            await browser.ExecuteScriptAsync("document.querySelector('[aria-label=\"Unpin window\"]').click()");
+            await Task.Delay(150);
+            if(window.TopMost)throw new IOException("Mini player could not be unpinned.");
+            await browser.ExecuteScriptAsync("document.querySelector('[aria-label=\"Expand player\"]').click()");
+            await Task.Delay(350);
+            if(window.miniPlayer || window.Size!=originalSize || window.TopMost!=wasPinned || window.queue.Items.Count!=3)throw new IOException("Window or queue was not restored.");
+            result="PASS: Actual WebView2 beta update check against isolated Git, player, navigation, preview preset, cover save, dock, Player queue move and undo, selected start, unknown ID rejection, Studio, Theater, mini player, unpin/restore, insertion, redo, stale rejection, timeline, timed mix, atomic undo, duplicate rejection, rotation start/stop command and plan construction (no worker launched), profiles, consecutive distinct notes, editing and Save as new, plus existing dashboard/theme tests.";exit=0;
         }catch(Exception ex){result="FAIL: "+ex.Message;}finally{window.Close();}};Application.Run(window);}File.WriteAllText(report,result+Environment.NewLine);return exit;}
     private void SendNotes(string message=null,string savedId=null){try{PostWeb(new{type="notes",notes=NotesStore.Read(),message,savedId});}catch(Exception ex){PostWeb(new{type="notesError",message=ex.Message});}}
     private void PostWeb(object msg){if(!webReady||closing||web==null||web.CoreWebView2==null)return;try{web.CoreWebView2.PostWebMessageAsJson(wire.Serialize(msg));}catch(Exception ex){LocalStore.Log("web-message-error",ex.Message);}}
@@ -182,42 +315,83 @@ internal sealed partial class MainWindow {
     private GameRule WebRule(string id){return all.FirstOrDefault(g=>WebId(g)==id)??queue.Items.Cast<GameRule>().FirstOrDefault(g=>WebId(g)==id);}
     private object WebGame(GameRule g){return new {id=WebId(g),appId=g.Id,name=g.Name,path=g.Path,aliases=g.Aliases,genre=Info(g).Genre,publisher=Info(g).Publisher,year=Info(g).Year,critic=Info(g).CriticScore,seller=Seller(g).Rank,installed=g.SteamId!=null&&installedSteam.Contains(g.SteamId),free=Info(g).Free,single=Info(g).Single,multi=Info(g).Multi,rank=Chart(g).Rank,trend=Chart(g).Previous>0?Chart(g).Previous-Chart(g).Rank:0,steamId=g.SteamId,status=Compatibility(g)};}
     private IEnumerable<GameRule> WebRules(){return all.Concat(queue.Items.Cast<GameRule>()).Concat(session==null?new GameRule[0]:new[]{session.Rule}).Concat(suspendedRule==null?new GameRule[0]:new[]{suspendedRule}).GroupBy(WebId).Select(g=>g.First());}
-    private void SendCatalogue(){if(!webReady)return;sentCatalogue=all;PostWeb(new {type="catalogue",games=WebRules().Select(WebGame).ToArray(),metadataStatus=discoveryStatus,chartUtc=Metadata.ChartUtc});}
+    private void SendCatalogue(){if(!webReady)return;sentCatalogue=all;catalogueDirty=true;PostWeb(new {type="catalogue",games=WebRules().Select(WebGame).ToArray(),metadataStatus=discoveryStatus,chartUtc=Metadata.ChartUtc});}
+    private static readonly string BuildVersion =
+        typeof(MainWindow).Assembly.GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute),false)
+        .OfType<System.Reflection.AssemblyInformationalVersionAttribute>().First().InformationalVersion.Split('+')[0];
     private string cachedInstalledVersion;
     private string InstalledVersion(){if(cachedInstalledVersion!=null)return cachedInstalledVersion;return cachedInstalledVersion=ReadInstalledVersion();}
     private string ReadInstalledVersion(){
+        if(LocalStore.TestMode)return BuildVersion;
         try{
             var root=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),@"Activity\LocalUpdates");
-            var f=Path.Combine(root,"active.json");if(!File.Exists(f)||new FileInfo(f).Length>65536)return "6.0.0-preview";
+            var f=Path.Combine(root,"active.json");if(!File.Exists(f)||new FileInfo(f).Length>65536)return BuildVersion;
             var data=wire.Deserialize<Dictionary<string,object>>(File.ReadAllText(f));
             var entry=data["active"] as Dictionary<string,object>;
             if(entry!=null&&String.Equals(Path.GetFileName(AppDomain.CurrentDomain.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar,Path.AltDirectorySeparatorChar)),TextArg(entry,"directory"),StringComparison.OrdinalIgnoreCase))return TextArg(entry,"version");
         }catch{}
-        return "6.0.0-preview";
+        return BuildVersion;
     }
-    private void SendWebState(){if(!webReady||closing||!Visible||WindowState==FormWindowState.Minimized)return;RequestResourceSample();if(sentCatalogue!=all)SendCatalogue();
+    private long lastHistoryRevision = -1;
+    private (bool Active, bool Paused, bool Rotation, bool Finished, string Rule) lastMode;
+    private DateTime lastReportDay;
+    private bool catalogueDirty = true;
+    private int queueRevision;
+    private bool CanRestoreQueue(List<QueueSnapshot> stack){
+        if(stack.Count==0)return false;
+        if(rotation==null)return true;
+        int i=ActiveQueueIndex();
+        var before=stack.Last().Items;
+        return i>=0 && i<before.Length && WebId(before[i])==WebId(rotation.Current);
+    }
+    private void SendWebState(bool tickOnly=false){if(!webReady||closing||!Visible||WindowState==FormWindowState.Minimized)return;RequestResourceSample();if(sentCatalogue!=all)SendCatalogue();
         var active=session!=null&&session.Running;var rule=active?session.Rule:suspendedRule;
         double? mem=null,cpu=null;int elapsed=0;int? remaining=null;int duration=rotation==null?0:(int)rotation.Duration.TotalSeconds;
         if(active){elapsed=(int)Math.Max(0,(DateTime.UtcNow-session.Started.ToUniversalTime()).TotalSeconds);try{session.Process.Refresh();mem=session.Process.PrivateMemorySize64/1048576.0;cpu=session.Process.TotalProcessorTime.TotalSeconds;}catch{}}
         if(rotation!=null){remaining=(int)Math.Max(0,Math.Ceiling((suspendedRule==null?rotation.DueUtc-DateTime.UtcNow:suspendedRemaining).TotalSeconds));elapsed=Math.Max(0,duration-remaining.Value);}
-        DateTime today=DateTime.Now.Date;var days=Enumerable.Range(0,7).Select(i=>today.AddDays(i-6)).ToArray();var recent=state.History.Where(h=>h.EndedUtc.HasValue&&h.EndedUtc.Value>=h.StartedUtc&&h.EndedUtc.Value.ToLocalTime()>=days[0]).ToArray();
+        if(!active && suspendedRule!=null && rotation==null)elapsed=(int)Math.Max(0,suspendedSoloSeconds);
+        DateTime today=DateTime.Now.Date;
+        // Timer ticks must not sort the catalogue and transfer up to 5000 records every second.
+        var mode=(active,suspendedRule!=null,rotation!=null,queueFinished,WebId(rule));
+        if(tickOnly && mode==lastMode && !catalogueDirty && lastReportDay==today && lastHistoryRevision==historyRevision){
+            PostWeb(new {type="state",state=new {elapsed,remaining,memory=mem,cpu,manualPaused,
+                monitorKnown,monitorDetail,lastMonitor,realGame,realGamePath,realGamePid,cleanupBlocked,saveError,
+                discord=monitorKnown?(bool?)discordPresent:null,metadataStatus=discoveryStatus,metadataBusy=discoveryBusy,
+                indexing=indexAll,catalogueStatus=catalogStatus.Text}});
+            return;
+        }
+        lastMode=mode; lastHistoryRevision=historyRevision; lastReportDay=today; catalogueDirty=false;
+        var days=Enumerable.Range(0,7).Select(i=>today.AddDays(i-6)).ToArray();var recent=state.History.Where(h=>h.EndedUtc.HasValue&&h.EndedUtc.Value>=h.StartedUtc&&h.EndedUtc.Value.ToLocalTime()>=days[0]).ToArray();
         var hours=days.Select(day=>recent.Sum(h=>Math.Max(0,((h.EndedUtc.Value.ToLocalTime()<day.AddDays(1)?h.EndedUtc.Value.ToLocalTime():day.AddDays(1))-(h.StartedUtc.ToLocalTime()>day?h.StartedUtc.ToLocalTime():day)).TotalHours))).ToArray();
-        var savedQueue=queue.Items.Cast<GameRule>().ToArray();var future=savedQueue.AsEnumerable();if(rotation!=null){int currentIndex=Array.FindIndex(savedQueue,g=>WebId(g)==WebId(rotation.Current));if(currentIndex>=0)future=savedQueue.Skip(currentIndex+1).Concat(loopQueue.Checked?savedQueue.Take(currentIndex):Enumerable.Empty<GameRule>());}
+        var savedQueue=queue.Items.Cast<GameRule>().ToArray();
+        var future=savedQueue.AsEnumerable();
+        if(rotation!=null){
+            int currentIndex=Array.FindIndex(savedQueue,g=>WebId(g)==WebId(rotation.Current));
+            if(stopPolicy=="game")future=Enumerable.Empty<GameRule>();
+            else if(currentIndex>=0){
+                future=savedQueue.Skip(currentIndex+1);
+                if(loopQueue.Checked && stopPolicy!="cycle")future=future.Concat(savedQueue.Take(currentIndex));
+            }
+        }
         var lookup=all.GroupBy(g=>g.Id).ToDictionary(g=>g.Key,g=>WebId(g.First()));
-        var records=state.History.Take(5000).Select(h=>new {id=h.Id!=null&&lookup.ContainsKey(h.Id)?lookup[h.Id]:"history:"+h.Id,name=h.Name,start=h.StartedUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm"),hours=h.EndedUtc.HasValue?(double?)Math.Max(0,(h.EndedUtc.Value-h.StartedUtc).TotalHours):null,result=h.Result}).ToArray();
-        PostWeb(new {type="state",state=new {running=active||suspendedRule!=null,paused=suspendedRule!=null,manualPaused,current=WebId(rule),elapsed,duration,remaining,rotation=rotation!=null,memory=mem,cpu,queue=queue.Items.Cast<GameRule>().Select(g=>new {id=WebId(g),minutes=g.Minutes>0?g.Minutes:(int)minutes.Value,locked=g.DurationLocked}).ToArray(),queueFinished,resourceSeconds=state.ResourceSeconds,extendedSensors=state.ExtendedSensors,appVersion=InstalledVersion(),windowMaximized=WindowState==FormWindowState.Maximized,randomDurations=state.RandomDurations,randomMin=state.RandomMin,randomMax=state.RandomMax,rerollDurations=state.RerollDurations,upcoming=future.Select(g=>new {id=WebId(g),minutes=g.Minutes>0?g.Minutes:(int)minutes.Value}).ToArray(),favorites=WebRules().Where(g=>state.Favorites.Contains(g.Id)).Select(WebId).ToArray(),repeat=loopQueue.Checked,defaultMinutes=(int)minutes.Value,discord=monitorKnown?(bool?)discordPresent:null,realGame,monitorKnown,monitorDetail,lastMonitor,realGamePath,realGamePid,metadataStatus=discoveryStatus,chartUtc=Metadata.ChartUtc,metadataBusy=discoveryBusy,indexing=indexAll,profiles=state.Profiles.Keys.OrderBy(x=>x).ToArray(),profileDetails=state.Profiles.Where(x=>x.Value!=null).OrderBy(x=>x.Key).Select(x=>{state.DurationProfiles.TryGetValue(x.Key,out var opt);return new {name=x.Key,count=x.Value.Count,minutes=x.Value.Where(g=>g!=null).Sum(g=>g.Minutes>0?g.Minutes:(opt?.DefaultMinutes??(int)minutes.Value)),locked=x.Value.Count(g=>g!=null&&g.DurationLocked),titles=x.Value.Where(g=>g!=null).Take(5).Select(g=>g.Name).ToArray(),repeat=opt?.Repeat,random=opt?.Enabled};}).ToArray(),canUndo=undoQueue.Count>0,activeQueueId=rotation==null?null:WebId(rotation.Current),catalogueStatus=catalogStatus.Text,settings=new {tray=state.Tray,discord=state.PauseWithoutDiscord,real=state.PauseForGames,recovery=state.Recover},records,stats=new {hours=hours.Sum(),titles=recent.Select(h=>h.Id).Distinct().Count(),sessions=recent.Length,days=hours,labels=days.Select(d=>d.ToString("ddd")).ToArray()}}});
+        var records=state.History.Take(5000).Select(h=>new {appId=h.Id,id=h.Id!=null&&lookup.ContainsKey(h.Id)?lookup[h.Id]:"history:"+h.Id,name=h.Name,start=h.StartedUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm",System.Globalization.CultureInfo.InvariantCulture),started=h.StartedUtc.ToUniversalTime().ToString("o"),ended=h.EndedUtc?.ToUniversalTime().ToString("o"),hours=h.EndedUtc.HasValue?(double?)Math.Max(0,(h.EndedUtc.Value-h.StartedUtc).TotalHours):null,result=h.Result}).ToArray();
+        PostWeb(new {type="state",state=new {stopPolicy,stopAtUtc=stopAtUtc.HasValue?(long?)new DateTimeOffset(stopAtUtc.Value).ToUnixTimeMilliseconds():null,endedByTimer,queueRevision,cleanupBlocked,saveError,running=active||suspendedRule!=null,paused=suspendedRule!=null,manualPaused,current=WebId(rule),elapsed,duration,remaining,rotation=rotation!=null,memory=mem,cpu,queue=queue.Items.Cast<GameRule>().Select(g=>new {id=WebId(g),minutes=g.Minutes>0?g.Minutes:(int)minutes.Value,locked=g.DurationLocked}).ToArray(),queueFinished,resourceSeconds=state.ResourceSeconds,extendedSensors=state.ExtendedSensors,appVersion=InstalledVersion(),windowMaximized=WindowState==FormWindowState.Maximized,randomDurations=state.RandomDurations,randomMin=state.RandomMin,randomMax=state.RandomMax,rerollDurations=state.RerollDurations,upcoming=future.Select(g=>new {id=WebId(g),minutes=g.Minutes>0?g.Minutes:(int)minutes.Value}).ToArray(),favorites=WebRules().Where(g=>state.Favorites.Contains(g.Id)).Select(WebId).ToArray(),repeat=loopQueue.Checked,defaultMinutes=(int)minutes.Value,discord=monitorKnown?(bool?)discordPresent:null,realGame,monitorKnown,monitorDetail,lastMonitor,realGamePath,realGamePid,metadataStatus=discoveryStatus,chartUtc=Metadata.ChartUtc,metadataBusy=discoveryBusy,indexing=indexAll,profiles=state.Profiles.Keys.OrderBy(x=>x).ToArray(),profileDetails=state.Profiles.Where(x=>x.Value!=null).OrderBy(x=>x.Key).Select(x=>{state.DurationProfiles.TryGetValue(x.Key,out var opt);return new {name=x.Key,count=x.Value.Count,minutes=x.Value.Where(g=>g!=null).Sum(g=>g.Minutes>0?g.Minutes:(opt?.DefaultMinutes??(int)minutes.Value)),locked=x.Value.Count(g=>g!=null&&g.DurationLocked),titles=x.Value.Where(g=>g!=null).Take(5).Select(g=>g.Name).ToArray(),repeat=opt?.Repeat,random=opt?.Enabled};}).ToArray(),canUndo=CanRestoreQueue(undoQueue),canRedo=CanRestoreQueue(redoQueue),activeQueueId=rotation==null?null:WebId(rotation.Current),catalogueStatus=catalogStatus.Text,settings=new {tray=state.Tray,discord=state.PauseWithoutDiscord,real=state.PauseForGames,recovery=state.Recover},records,stats=new {hours=hours.Sum(),titles=recent.Select(h=>h.Id).Distinct().Count(),sessions=recent.Length,days=hours,labels=days.Select(d=>d.ToString("ddd")).ToArray()}}});
     }
     private static string TextArg(Dictionary<string,object> m,string key){object v;return m.TryGetValue(key,out v)&&v is string?(string)v:"";}
     private static int IntArg(Dictionary<string,object> m,string key){object v;if(!m.TryGetValue(key,out v)||!(v is int))throw new ArgumentException("Invalid integer: "+key);return (int)v;}
     private static bool BoolArg(Dictionary<string,object> m,string key){object v;if(!m.TryGetValue(key,out v)||!(v is bool))throw new ArgumentException("Invalid boolean: "+key);return (bool)v;}
     private int QueueIndex(Dictionary<string,object> m,string key){int i=IntArg(m,key);if(i<0||i>=queue.Items.Count)throw new ArgumentException("Invalid queue position.");return i;}
     private void SendCatalogueIfQueueChanged(){var ids=new HashSet<string>(all.Select(WebId));if(queue.Items.Cast<GameRule>().Any(g=>!ids.Contains(WebId(g))))SendCatalogue();}
-        private void PauseManual(){if(suspendedRule!=null){if(!manualPaused)throw new InvalidOperationException("Paused by environment monitor; it resumes when conditions clear.");manualPaused=false;resumeAfter=null;return;}if(session==null||!session.Running)throw new InvalidOperationException("No active session.");var r=session.Rule;var remain=rotation==null?TimeSpan.Zero:rotation.DueUtc-DateTime.UtcNow;endReason="Paused by user";if(StopSession()){suspendedRule=r;suspendedRemaining=remain>TimeSpan.Zero?remain:TimeSpan.Zero;manualPaused=true;}}
+        private void PauseManual(){if(suspendedRule!=null){if(!manualPaused)throw new InvalidOperationException("Paused by environment monitor; it resumes when conditions clear.");manualPaused=false;resumeAfter=null;return;}if(session==null||!session.Running)throw new InvalidOperationException("No active session.");var r=session.Rule;var remain=rotation==null?TimeSpan.Zero:rotation.DueUtc-DateTime.UtcNow;endReason="Paused by user";var seconds=(DateTime.UtcNow-session.Started.ToUniversalTime()).TotalSeconds;if(StopSession()){suspendedSoloSeconds=seconds;suspendedRule=r;suspendedRemaining=remain>TimeSpan.Zero?remain:TimeSpan.Zero;manualPaused=true;}}
     private async void SendArtwork(string id){if(!artworkInFlight.Add(id))return;try{var rule=WebRule(id);if(rule==null||!LocalStore.HasArtwork(rule)){PostWeb(new {type="art",id,url=""});return;}await artworkSlots.WaitAsync();string path=null;try{path=await Task.Run(()=>LocalStore.ArtworkPath(rule));}finally{artworkSlots.Release();}PostWeb(new {type="art",id,url=path==null?"":"https://gal-art.local/"+Uri.EscapeDataString(Path.GetFileName(path))});}catch(Exception ex){LocalStore.Log("artwork-error",ex.Message);PostWeb(new {type="art",id,url=""});}finally{artworkInFlight.Remove(id);}}
-    private void OnWebMessage(object sender,CoreWebView2WebMessageReceivedEventArgs e){if(e.Source!=WebOrigin+"index.html"||closing)return;try{string raw=e.WebMessageAsJson;if(raw.Length>262144)throw new ArgumentException("Message too large.");var m=wire.Deserialize<Dictionary<string,object>>(raw);var op=TextArg(m,"op");var id=TextArg(m,"id");GameRule rule=null;if(new[]{"start","favorite","add","compat"}.Contains(op)){rule=WebRule(id);if(rule==null)throw new ArgumentException("Unknown catalogue rule.");}TimeSpan oldDuration=rotation==null?TimeSpan.Zero:rotation.Duration; bool queueChanged=false; string profileResult=null; switch(op){
+    private void OnWebMessage(object sender,CoreWebView2WebMessageReceivedEventArgs e){if(e.Source!=WebOrigin+"index.html"||closing)return;try{string raw=e.WebMessageAsJson;if(raw.Length>262144)throw new ArgumentException("Message too large.");var m=wire.Deserialize<Dictionary<string,object>>(raw);var op=TextArg(m,"op");var id=TextArg(m,"id");GameRule rule=null;if(new[]{"start","favorite","add","compat"}.Contains(op)){rule=WebRule(id);if(rule==null)throw new ArgumentException("Unknown catalogue rule.");}TimeSpan oldDuration=rotation==null?TimeSpan.Zero:rotation.Duration; bool queueChanged=false; string profileResult=null;
+        if(m.ContainsKey("revision") && IntArg(m,"revision")!=queueRevision)
+            throw new InvalidOperationException("The queue changed. Review it and try again.");
+        switch(op){
         case "windowTheme":ApplyWindowTheme(BoolArg(m,"dark"),BoolArg(m,"integrated"),TextArg(m,"caption"),TextArg(m,"foreground"));return;
         case "windowCommand":WindowCommand(TextArg(m,"action"));return;
-        case "checkUpdates":if(LocalStore.TestMode)throw new InvalidOperationException("Updater disabled during tests.");string channel=TextArg(m,"channel");if(String.IsNullOrEmpty(channel))channel="stable";if(!new[]{"stable","beta","development"}.Contains(channel))throw new ArgumentException("Unknown update channel.");string updater=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"UpdateWindow.ps1");if(!File.Exists(updater))throw new IOException("Graphical updater missing. Repair the installation.");string ps=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System),@"WindowsPowerShell\v1.0\powershell.exe");Process.Start(new ProcessStartInfo(ps,"-NoProfile -STA -WindowStyle Hidden -ExecutionPolicy RemoteSigned -File \""+updater+"\" -Channel "+channel){UseShellExecute=true,WorkingDirectory=AppDomain.CurrentDomain.BaseDirectory});return;
+        case "checkUpdates":_ = CheckUpdatesAsync(TextArg(m,"channel"));return;
+        case "reviewUpdate":ReviewUpdate(TextArg(m,"channel"));return;
         case "ready":webReady=true;SendCatalogue();ScanInstalled();SignalWhenRendered();SendNotes();break;
         case "art":SendArtwork(id);return;
         case "refresh":RefreshCatalogue();break;
@@ -227,9 +401,35 @@ internal sealed partial class MainWindow {
         case "charts":RefreshDiscovery(true);break;
         case "installed":ScanInstalled();break;
         case "scan":if(!monitoring)ScanEnvironment();break;
-        case "start":if(session!=null||rotation!=null||suspendedRule!=null)throw new InvalidOperationException("Stop the current activity first.");recoveryAttempts=0;session=Launch(rule);break;
-        case "rotate":StartRotation(true);break;
-        case "stop":manualPaused=false;StopAll();break;
+        case "start":if(session!=null||rotation!=null||suspendedRule!=null)throw new InvalidOperationException("Stop the current activity first.");ClearSessionTimer();queueFinished=false;recoveryAttempts=0;session=Launch(rule);queueRevision++;break;
+        case "rotateFrom":
+        case "jump":{
+            if(!m.ContainsKey("revision")||TextArg(m,"activeId")!=(rotation==null?"":WebId(rotation.Current)))
+                throw new InvalidOperationException("The queue changed. Choose the game again.");
+            // This command can only select an existing queue entry. No file path comes from the UI.
+            var target=queue.Items.Cast<GameRule>().FirstOrDefault(g=>WebId(g)==id);
+            if(target==null)throw new InvalidOperationException("That game is no longer in the queue.");
+            if(op=="rotateFrom"){
+                StartRotation(true,planOnly:LocalStore.TestMode,firstId:target.Id);
+                queueRevision++;
+            }else{
+                if(rotation==null || suspendedRule!=null || session==null || !session.Running || switching || cleanupBlocked)
+                    throw new InvalidOperationException("Resume rotation before switching games.");
+                if(stopPolicy=="game" || (stopPolicy=="cycle"&&ActiveQueueIndex()==queue.Items.Count-1))
+                    throw new InvalidOperationException("Cancel the session timer before switching games.");
+                if(target.Id!=rotation.Current.Id)SwitchGame(target.Id);
+            }
+            break;
+        }
+        case "sessionTimer":{
+            string policy=TextArg(m,"mode");
+            if(policy!="off"&&(!m.ContainsKey("revision")||TextArg(m,"id")!=WebId(session?.Rule??suspendedRule)))
+                throw new InvalidOperationException("The session changed. Check the timer again.");
+            SetSessionTimer(policy,policy=="after"?IntArg(m,"minutes"):0);
+            break;
+        }
+        case "rotate":StartRotation(true,planOnly:LocalStore.TestMode);queueRevision++;break;
+        case "stop":manualPaused=false;StopAll();queueRevision++;break;
         case "pause":PauseManual();break;
         case "minimize":WorkerWindow(6);break;
         case "restore":WorkerWindow(9);break;
@@ -237,21 +437,64 @@ internal sealed partial class MainWindow {
         case "favorite":if(!state.Favorites.Remove(rule.Id))state.Favorites.Add(rule.Id);break;
         case "compat":var response=MessageBox.Show(this,"Did you independently observe this exact title in Discord?\nYes = Confirmed, No = Failed, Cancel = no change.","Compatibility",MessageBoxButtons.YesNoCancel);if(response!=DialogResult.Cancel){state.Compatibility[RuleKey(rule)]=response==DialogResult.Yes?"Confirmed":"Failed";SendCatalogue();}break;
         case "add":AppendIds(new[]{id},0);queueChanged=true;break;
+        case "insert":{
+            if(!m.ContainsKey("revision") || TextArg(m,"activeId")!=(rotation==null?"":WebId(rotation.Current)))
+                throw new InvalidOperationException("The active game changed. Try the drop again.");
+            int position=IntArg(m,"at"),length=IntArg(m,"minutes");
+            if(position<0 || position>queue.Items.Count || position<=ActiveQueueIndex())
+                throw new ArgumentException("Choose an upcoming queue position.");
+            if(length<1 || length>1440)throw new ArgumentException("Choose 1–1440 minutes.");
+            // Resolve the host catalogue ID and validate capacity before recording a single undo.
+            AppendIds(new[]{id},length);
+            int last=queue.Items.Count-1;
+            if(position!=last){
+                var insertion=queue.Items[last];
+                queue.Items.RemoveAt(last);queue.Items.Insert(position,insertion);
+            }
+            queueChanged=true;break;
+        }
+        case "mix":
+            if(!m.ContainsKey("revision")) throw new ArgumentException("Missing queue revision.");
+            AppendIds(IdArgs(m),0,IntArg(m,"minutes"));
+            queueChanged=true;
+            break;
         case "addMany":int bulkDuration=IntArg(m,"minutes");if(bulkDuration<1||bulkDuration>1440)throw new ArgumentException("Duration must be 1–1440 minutes.");AppendIds(IdArgs(m),bulkDuration);queueChanged=true;break;
         case "remove":int rm=QueueIndex(m,"index");if(rm==ActiveQueueIndex()){if(MessageBox.Show(this,"Removing the active title stops the current rotation. Continue?","Remove active title",MessageBoxButtons.YesNo)!=DialogResult.Yes)break;StopAll();if(session!=null||cleanupBlocked)throw new InvalidOperationException("Current worker could not be stopped.");}RememberQueue();queue.Items.RemoveAt(rm);queueChanged=true;break;
         case "clear":RememberQueue();if(rotation==null)queue.Items.Clear();else ReplaceQueue(new[]{rotation.Current});queueChanged=true;break;
         case "reorder":int from=QueueIndex(m,"from"),to=QueueIndex(m,"to");int activeIndex=ActiveQueueIndex();if(activeIndex>=0&&(from<=activeIndex||to<=activeIndex))throw new InvalidOperationException("Reorder upcoming games only while rotating.");RememberQueue();var item=queue.Items[from];queue.Items.RemoveAt(from);queue.Items.Insert(to,item);queueChanged=true;break;
         case "extendedSensors":state.ExtendedSensors=BoolArg(m,"value");break;
         case "resourceInterval":int seconds=IntArg(m,"seconds");if(seconds!=1&&seconds!=2&&seconds!=5)throw new ArgumentException("Supported sensor refresh intervals: 1, 2, 5 seconds.");state.ResourceSeconds=seconds;break;
-        case "randomConfig":int rmin=IntArg(m,"min"),rmax=IntArg(m,"max");if(rmin<1||rmax>1440||rmin>rmax)throw new ArgumentException("Invalid random duration range.");state.RandomMin=rmin;state.RandomMax=rmax;state.RandomDurations=BoolArg(m,"enabled");state.RerollDurations=BoolArg(m,"reroll");break;
+        case "randomConfig":int rmin=IntArg(m,"min"),rmax=IntArg(m,"max");if(rmin<1||rmax>1440||rmin>rmax)throw new ArgumentException("Invalid random duration range.");bool enabled=BoolArg(m,"enabled"),reroll=BoolArg(m,"reroll");
+            if(rmin!=state.RandomMin || rmax!=state.RandomMax || enabled!=state.RandomDurations || reroll!=state.RerollDurations){
+                RememberQueue(true);
+                state.RandomMin=rmin;state.RandomMax=rmax;state.RandomDurations=enabled;state.RerollDurations=reroll;
+                queueChanged=true;
+            }
+            break;
         case "randomDurations":int lo=IntArg(m,"min"),hi=IntArg(m,"max");if(lo<1||hi>1440||lo>hi)throw new ArgumentException("Invalid random duration range.");var targets=new HashSet<string>(IdArgs(m));RememberQueue();RandomizeDurations(ActiveQueueIndex()+1,targets.Count==0?null:targets,lo,hi);queueChanged=true;break;
-        case "durationLock":RememberQueue();((GameRule)queue.Items[QueueIndex(m,"index")]).DurationLocked=BoolArg(m,"value");queueChanged=true;break;
-        case "duration":int n=IntArg(m,"minutes");if(n<1||n>1440)throw new ArgumentException("Duration must be 1–1440 minutes.");RememberQueue();((GameRule)queue.Items[QueueIndex(m,"index")]).Minutes=n;queueChanged=true;break;
-        case "bulkDuration":int bd=IntArg(m,"minutes");if(bd<1||bd>1440)throw new ArgumentException("Duration must be 1–1440 minutes.");var selected=new HashSet<string>(IdArgs(m));RememberQueue();foreach(GameRule g in queue.Items)if(selected.Contains(WebId(g)))g.Minutes=bd;queueChanged=true;break;
-        case "default":int d=IntArg(m,"minutes");if(d<1||d>1440)throw new ArgumentException("Duration must be 1–1440 minutes.");minutes.Value=d;queueChanged=true;break;
-        case "repeat":loopQueue.Checked=BoolArg(m,"value");queueChanged=true;break;
+        case "fitQueue":{
+            if(TextArg(m,"activeId")!=(rotation==null?"":WebId(rotation.Current)) || !m.ContainsKey("revision"))
+                throw new InvalidOperationException("The current game changed. Review the budget again.");
+            if(rotation==null && state.RandomDurations)
+                throw new InvalidOperationException("Turn off randomize on start before planning a fixed budget.");
+            var planned=QueuePlanner.Fit(queue.Items.Cast<GameRule>().ToArray(),ActiveQueueIndex()+1,IntArg(m,"minutes"),(int)minutes.Value);
+            RememberQueue();ReplaceQueue(planned);queueChanged=true;break;
+        }
+        case "durationLock":{
+            var entry=(GameRule)queue.Items[QueueIndex(m,"index")];bool locked=BoolArg(m,"value");
+            RememberQueue();
+            if(locked && entry.Minutes==0)entry.Minutes=(int)minutes.Value;
+            entry.DurationLocked=locked;queueChanged=true;break;
+        }
+        case "duration":int n=IntArg(m,"minutes");if(n<1||n>1440)throw new ArgumentException("Duration must be 1–1440 minutes.");var durationGame=(GameRule)queue.Items[QueueIndex(m,"index")];RememberQueue();durationGame.Minutes=n;queueChanged=true;break;
+        case "bulkDuration":int bd=IntArg(m,"minutes");if(bd<1||bd>1440)throw new ArgumentException("Duration must be 1–1440 minutes.");var selected=new HashSet<string>(IdArgs(m));
+            var edits=queue.Items.Cast<GameRule>().Skip(ActiveQueueIndex()+1).Where(g=>!g.DurationLocked&&selected.Contains(WebId(g))).ToArray();
+            if(edits.Length==0)throw new InvalidOperationException("Select unlocked upcoming games.");
+            RememberQueue();foreach(var g in edits)g.Minutes=bd;queueChanged=true;break;
+        case "default":int d=IntArg(m,"minutes");if(d<1||d>1440)throw new ArgumentException("Duration must be 1–1440 minutes.");if(minutes.Value!=d){RememberQueue(true);minutes.Value=d;queueChanged=true;}break;
+        case "repeat":bool newRepeat=BoolArg(m,"value");RememberQueue(true);loopQueue.Checked=newRepeat;queueChanged=true;break;
         case "shuffle":var items=queue.Items.Cast<GameRule>().ToArray();int begin=ActiveQueueIndex()+1;var rng=new Random();RememberQueue();for(int i=items.Length-1;i>begin;i--){int j=rng.Next(begin,i+1);var tmp=items[i];items[i]=items[j];items[j]=tmp;}ReplaceQueue(items);queueChanged=true;break;
-        case "undo":if(undoQueue.Count==0)throw new InvalidOperationException("Nothing to undo.");var snapshot=undoQueue.Peek();ReplaceQueue(snapshot.Items);RestoreQueueOptions(snapshot.Options);undoQueue.Pop();queueChanged=true;break;
+        case "undo":case "redo":TravelQueue(op=="redo");queueChanged=true;break;
         case "saveProfile":ProfileManager.Save(state,TextArg(m,"name"),queue.Items.Cast<GameRule>(),CurrentQueueOptions(),BoolArg(m,"overwrite"));profileResult="Saved queue";break;
         case "loadProfile":if(rotation!=null)throw new InvalidOperationException("Stop rotation before replacing it with a profile.");string loadKey=ProfileManager.Find(state,TextArg(m,"name"))??throw new ArgumentException("Unknown profile");RememberQueue(true);ReplaceQueue(state.Profiles[loadKey]);if(state.DurationProfiles.TryGetValue(loadKey,out var dp))RestoreQueueOptions(dp);queueChanged=true;profileResult="Loaded "+loadKey;break;
         case "renameProfile":ProfileManager.Rename(state,TextArg(m,"name"),TextArg(m,"newName"));profileResult="Renamed profile";break;
@@ -262,6 +505,8 @@ internal sealed partial class MainWindow {
         case "notesDelete":NotesStore.Delete(TextArg(m,"id"));SendNotes("Note deleted");return;
         case "setting":bool v=BoolArg(m,"value");switch(TextArg(m,"key")){case "tray":trayOnMinimize.Checked=v;break;case "real":state.PauseForGames=v;break;case "discord":state.PauseWithoutDiscord=v;break;case "recovery":state.Recover=v;break;default:throw new ArgumentException("Unsupported setting.");}break;
         default:throw new ArgumentException("Unknown command: "+op);}
-        if(queueChanged){if(rotation==null)queueFinished=false;ApplyQueueEdit(oldDuration);SendCatalogueIfQueueChanged();}SaveState(profileResult!=null);UpdateSession();UpdateRotationUI();SendWebState();if(profileResult!=null)PostWeb(new{type="profileResult",message=profileResult});
+        if(queueChanged){queueRevision++;if(rotation==null)queueFinished=false;ApplyQueueEdit(oldDuration);SendCatalogueIfQueueChanged();}SaveState(profileResult!=null);UpdateSession();UpdateRotationUI();SendWebState();
+        if(profileResult!=null)PostWeb(new{type="profileResult",message=profileResult});
+        if(op=="addMany" || op=="fitQueue" || op=="mix" || op=="insert")PostWeb(new{type="queueResult",op,persisted=String.IsNullOrEmpty(saveError)});
     }catch(Exception ex){LocalStore.Log("bridge-error",ex.Message);PostWeb(new {type="error",message=ex.Message});SendWebState();}}
 }

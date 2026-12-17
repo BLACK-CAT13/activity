@@ -5,7 +5,10 @@ param(
     [Parameter(ParameterSetName='Launch',Mandatory=$true)][switch]$Launch,
     [Parameter(ParameterSetName='Rollback',Mandatory=$true)][switch]$Rollback,
     [Parameter(ParameterSetName='Check')][ValidateSet('stable','beta','development')][string]$Channel='stable',
-    [Parameter(ParameterSetName='Check')][string]$ProtocolDir
+    [Parameter(ParameterSetName='Check')][string]$ProtocolDir,
+    [Parameter(ParameterSetName='Check')][switch]$CheckOnly,
+    [Parameter(ParameterSetName='Check')][ValidatePattern('^\d+\.\d+\.\d+(-(beta|dev|preview)\.\d+)?$')][string]$RunningVersion,
+    [Parameter(ParameterSetName='Check')][ValidatePattern('^[a-f0-9]{40}$')][string]$ExpectedCommit
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
@@ -18,6 +21,29 @@ $mutex = $null
 $locked = $false
 $stage = $null
 $failed = $false
+$checkFailure = 'Could not read the local Activity installation. Check active.json and folder permissions.'
+
+# Only emit controlled fields for the WebView. Git and build output stay out of the bridge.
+function CheckResult([string]$status,[string]$message,$release=$null) {
+    if (!$CheckOnly) { Write-Host $message; return }
+    $result = @{status=$status;message=$message}
+    if ($null -ne $release) { $result.version=$release.version; $result.commit=$release.commit }
+    Write-Output ('ACTIVITY_CHECK '+($result | ConvertTo-Json -Compress))
+}
+function CompareRelease([string]$offered,[string]$running) {
+    # The first managed bootstrap recorded "6.2.1-preview" without a suffix.
+    if ($running -cnotmatch '^\d+\.\d+\.\d+(-(beta|dev|preview)(\.\d+)?)?$') { throw 'Invalid installed version.' }
+    $a=$offered.Split('-')
+    $b=$running.Split('-')
+    $base=([version]$a[0]).CompareTo([version]$b[0])
+    if ($base -ne 0) { return $base }
+    $order=@{preview=0;dev=1;beta=2;stable=3}
+    $left=if ($a.Length -eq 1) {'stable.0'} else {$a[1]}
+    $right=if ($b.Length -eq 1) {'stable.0'} else {$b[1]}
+    $rank=$order[$left.Split('.')[0]].CompareTo($order[$right.Split('.')[0]])
+    if ($rank -ne 0) { return $rank }
+    return ([int]$left.Split('.')[1]).CompareTo([int]$right.Split('.')[1])
+}
 
 function AskStep([string]$prompt,[string]$expected) {
     if (!$ProtocolDir) { return ((Read-Host $prompt) -ceq $expected) }
@@ -47,6 +73,9 @@ function ReadState {
     if (!(Test-Path -LiteralPath $statePath -PathType Leaf)) { return $null }
     $s = Get-Content -LiteralPath $statePath -Raw | ConvertFrom-Json
     if ($s.schema -ne 1) { throw 'Unknown local update state format.' }
+    if ($s.active.sequence -isnot [int] -and $s.active.sequence -isnot [long]) { throw 'Invalid installed release sequence.' }
+    if ($s.active.sequence -lt 0 -or $s.active.commit -cnotmatch '^[a-f0-9]{40}$') { throw 'Invalid installed release data.' }
+    $null=VersionDir $s.active
     return $s
 }
 function VersionDir($entry) {
@@ -68,7 +97,7 @@ function StartVersion($entry,[switch]$ValidateStartup) {
     try{
         $env:ACTIVITY_UPDATE_READY=$token
         $p=Start-Process -FilePath $exe -WorkingDirectory $dir -PassThru
-        $deadline=[DateTime]::UtcNow.AddSeconds(40)
+        $deadline=[DateTime]::UtcNow.AddSeconds(75)
         while([DateTime]::UtcNow -lt $deadline){
             if($p.HasExited){throw "Updated app exited before readiness (code $($p.ExitCode))."}
             if(Test-Path -LiteralPath $marker){
@@ -80,7 +109,7 @@ function StartVersion($entry,[switch]$ValidateStartup) {
             }
             Start-Sleep -Milliseconds 250
         }
-        throw 'Updated app did not confirm a rendered idle dashboard.'
+        throw 'Updated app did not confirm a rendered Player.'
     }catch{
         if($null -ne $p -and !$p.HasExited){$null=$p.CloseMainWindow();$null=$p.WaitForExit(5000)}
         throw
@@ -120,14 +149,16 @@ function BackupSettings {
     Write-Host "Settings backup: $backup (legacy data is not moved or deleted)"
 }
 function ConfirmManifest($m) {
-    if ($m.schema -ne 1 -or $m.channel -cne $Channel -or $m.approved -isnot [bool] -or !$m.approved) { throw 'Manifest is not an approved update for the selected channel.' }
+    if ($m -isnot [pscustomobject] -or ($m.schema -isnot [int] -and $m.schema -isnot [long]) -or $m.schema -ne 1 -or $m.channel -isnot [string] -or $m.channel -cne $Channel -or $m.approved -isnot [bool] -or !$m.approved) { throw 'Manifest is not an approved update for the selected channel.' }
     if ($m.commit -isnot [string] -or $m.commit -cnotmatch '^[a-f0-9]{40}$') { throw 'Manifest must specify an exact full commit SHA.' }
     if ($m.version -isnot [string] -or $m.version -cnotmatch '^[0-9]+\.[0-9]+\.[0-9]+(?:-(?:beta|dev)\.[0-9]+)?$') { throw 'Invalid release version.' }
     if ($Channel -eq 'stable' -and $m.version -match '-') { throw 'Stable channel cannot contain prereleases.' }
+    if ($Channel -eq 'beta' -and $m.version -match '-dev\.') { throw 'Beta channel cannot contain development releases.' }
     if (($m.sequence -isnot [int] -and $m.sequence -isnot [long]) -or $m.sequence -lt 1 -or $m.sequence -gt 2147483647) { throw 'Invalid release sequence.' }
     $publicKey=Join-Path $root 'trusted-release-key.xml'
     $requireFlag=Join-Path $root 'require-signed-releases'
     if((Test-Path -LiteralPath $publicKey) -or (Test-Path -LiteralPath $requireFlag)){
+        $script:checkFailure='The release signature could not be verified with your trusted key. No update was authorized.'
         . (Join-Path $PSScriptRoot 'ReleaseSecurity.ps1')
         Test-ActivitySignature $m $publicKey
         Write-Host 'Release manifest signature verified against your local trusted public key.'
@@ -164,10 +195,12 @@ pause
     }
 }
 try {
-    New-Item -ItemType Directory -Path $root,$versions -Force | Out-Null
-    $mutex = [Threading.Mutex]::new($false,'Local\Activity-LocalUpdate-v1')
-    try { $locked = $mutex.WaitOne(0) } catch [Threading.AbandonedMutexException] { $locked = $true }
-    if (!$locked) { throw 'Another Activity update is already in progress.' }
+    if (!$CheckOnly) {
+        New-Item -ItemType Directory -Path $root,$versions -Force | Out-Null
+        $mutex = [Threading.Mutex]::new($false,'Local\Activity-LocalUpdate-v1')
+        try { $locked = $mutex.WaitOne(0) } catch [Threading.AbandonedMutexException] { $locked = $true }
+        if (!$locked) { throw 'Another Activity update is already in progress.' }
+    }
     $s = ReadState
     if ($Launch) {
         if ($null -eq $s) { throw 'Activity local installation not found.' }
@@ -187,9 +220,11 @@ try {
         try { StartVersion $s.previous } catch { WriteState $s.active $s.previous; throw }
         return
     }
-    if (!(Get-Command git.exe -ErrorAction SilentlyContinue)) { throw 'Install Git for Windows and sign in using Git Credential Manager.' }
-    if (!(Get-Command npm.cmd -ErrorAction SilentlyContinue)) { throw 'Install Node.js LTS with npm and reopen Activity.' }
-    $stage = Join-Path $root ('staging-'+[guid]::NewGuid().ToString('N'))
+    $checkFailure='Install Git for Windows with Git Credential Manager, then reopen Activity.'
+    if (!(Get-Command git.exe -ErrorAction SilentlyContinue)) { throw $checkFailure }
+    $checkFailure='Could not create temporary update files. Check disk space and folder permissions.'
+    $scratch=if ($CheckOnly) { [IO.Path]::GetTempPath() } else { $root }
+    $stage = Join-Path $scratch ('Activity-staging-'+[guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Path $stage | Out-Null
     $checkout = Join-Path $stage 'source'
     if ($Bootstrap -or $Candidate) {
@@ -201,36 +236,79 @@ try {
         if ($commit -cnotmatch '^[a-f0-9]{40}$') { throw 'Invalid bootstrap commit.' }
         $dirty = GitText -Arguments @('-C',$PSScriptRoot,'status','--porcelain','--untracked-files=no')
         if ($dirty) { throw 'Tracked source has local changes. Use a clean checkout.' }
-        $version = '6.2.1-preview'
+        $project=[xml](GitText -Arguments @('-C',$PSScriptRoot,'show','HEAD:Activity.csproj'))
+        $version=[string]$project.Project.PropertyGroup.Version
+        if ($version -cnotmatch '^\d+\.\d+\.\d+(-(beta|dev|preview)\.\d+)?$') { throw 'Invalid project version.' }
         $sequence = 0
         if ($Candidate) { $sequence = $s.active.sequence }
         Write-Host "Reviewed local preview from $commit. This is not a stable release."
         if (!(AskStep 'Type BUILD to explicitly authorize building this source' 'BUILD')) { return }
         GitRun -Arguments @('clone','--no-hardlinks','--no-checkout','--',$PSScriptRoot,$checkout)
     } else {
-        if ($null -eq $s) { throw 'This installation is not managed. Run the one-time bootstrap first.' }
-        Write-Host "Installed: $($s.active.version) ($($s.active.commit))"
-        GitRun -Arguments @('init',$checkout)
+        if ($null -eq $s -and !$RunningVersion) { throw 'Open Settings in Activity to check from a portable installation.' }
+        if ($null -ne $s) { Write-Host "Installed: $($s.active.version) ($($s.active.commit))" }
+        if (!$RunningVersion) { $RunningVersion=$s.active.version }
+        $checkFailure='Could not fetch the private Activity repository. Check your connection and sign in with Git Credential Manager.'
+        GitRun -Arguments @('init','--quiet',$checkout)
         GitRun -Arguments @('-C',$checkout,'remote','add','origin',$origin)
-        GitRun -Arguments @('-C',$checkout,'fetch','--no-tags','origin','refs/heads/main:refs/remotes/origin/main')
+        # A preview needs the commit graph and the selected manifest, not the full asset history.
+        $fetch=@('-C',$checkout,'fetch','--quiet','--no-tags')
+        if ($CheckOnly) { $fetch+='--filter=blob:none' }
+        GitRun -Arguments ($fetch+@('origin','refs/heads/main:refs/remotes/origin/main'))
         $manifestPath='updates/'+$Channel+'.json'
         $manifestPaths = GitText -Arguments @('-C',$checkout,'ls-tree','--name-only','-r','refs/remotes/origin/main','--',$manifestPath)
-        if ($manifestPaths -cne $manifestPath) { Write-Host "No approved $Channel update has been published."; return }
-        $m = (GitText -Arguments @('-C',$checkout,'show',('refs/remotes/origin/main:'+$manifestPath))) | ConvertFrom-Json
+        if ($manifestPaths -cne $manifestPath) { CheckResult 'empty' "No approved $Channel release has been published."; return }
+        $raw=GitText -Arguments @('-C',$checkout,'show',('refs/remotes/origin/main:'+$manifestPath))
+        $checkFailure="The $Channel release manifest is invalid or lacks approval. No update was authorized."
+        if (!$raw.TrimStart().StartsWith('{') -or $raw.Length -gt 16384) { throw $checkFailure }
+        $m = ConvertFrom-Json -InputObject $raw
         ConfirmManifest $m
-        if ($m.sequence -le $s.active.sequence) { Write-Host 'No newer approved update on the selected channel (sequence must increase).'; return }
         $commit = $m.commit
         $version = $m.version
         $sequence = $m.sequence
+        $checkFailure='The approved revision changed. Check for updates again.'
+        if ($ExpectedCommit -and $ExpectedCommit -cne $commit) { throw $checkFailure }
         $releaseRef='refs/remotes/origin/main'
-        if ($Channel -ne 'stable') { GitRun -Arguments @('-C',$checkout,'fetch','--no-tags','origin','refs/heads/develop:refs/remotes/origin/develop'); $releaseRef='refs/remotes/origin/develop' }
+        $checkFailure='Could not fetch the release branch. Check GitHub access and your network connection.'
+        if ($Channel -ne 'stable') {
+            GitRun -Arguments ($fetch+@('origin','refs/heads/develop:refs/remotes/origin/develop'))
+            $releaseRef='refs/remotes/origin/develop'
+        }
+        $checkFailure='The approved revision is missing from its release branch. No update was authorized.'
         & git.exe -C $checkout merge-base --is-ancestor $commit $releaseRef
-        if ($LASTEXITCODE -ne 0) { throw 'Approved commit is not in the designated release branch history.' }
+        if ($LASTEXITCODE -ne 0) { throw $checkFailure }
+        $checkFailure='The release or installed version could not be compared. Check the installed version record.'
+        $comparison=CompareRelease $version $RunningVersion
+        if ($comparison -eq 0) { CheckResult 'current' "You're up to date on $Channel ($version)."; return }
+        if ($comparison -lt 0) { CheckResult 'ahead' "This build is newer than the $Channel release ($version)."; return }
+        if ($null -ne $s) {
+            # Windows may pass a short (8.3) profile name to a long-path script or vice versa.
+            $installedPath=[IO.Path]::GetFullPath((VersionDir $s.active))
+            $scriptPath=[IO.Path]::GetFullPath($PSScriptRoot)
+            if ($scriptPath -ine $installedPath) {
+                Write-Verbose "Active folder '$installedPath' differs from updater folder '$scriptPath'."
+                CheckResult 'managed' "The $Channel release is $version. Open Activity (Local Updates) to manage your existing installation."
+                return
+            }
+            if ($sequence -le $s.active.sequence -or $commit -ceq $s.active.commit) {
+                CheckResult 'blocked' "Release $version has no newer approved revision for your installation."
+                return
+            }
+        }
+        if ($CheckOnly) {
+            $message="Activity $version is available."
+            if ($null -eq $s) { $message+=' Installation creates a managed copy and keeps your portable folder.' }
+            CheckResult 'available' $message $m
+            return
+        }
+        if ($null -eq $s) { Write-Host 'First installation creates the Activity (Local Updates) launcher. The portable folder is retained.' }
         Write-Host "Approved update: $version (sequence $sequence)"
         Write-Host "Exact source commit: $commit"
         Write-Host 'This executes the approved repository build script and installs its dependencies under your Windows account.'
         if (!(AskStep 'Type BUILD to authorize this update' 'BUILD')) { return }
     }
+    if (!(Get-Command npm.cmd -ErrorAction SilentlyContinue)) { throw 'Install Node.js LTS with npm and reopen Activity.' }
+    if (!(Get-Command dotnet.exe -ErrorAction SilentlyContinue)) { throw 'Install the .NET 10 SDK (x64) and reopen Activity.' }
     GitRun -Arguments @('-C',$checkout,'checkout','--detach',$commit)
     if ((GitText -Arguments @('-C',$checkout,'rev-parse','HEAD')) -cne $commit) { throw 'Checked-out commit verification failed.' }
     $build = Join-Path $checkout 'Build.ps1'
@@ -262,7 +340,7 @@ try {
     RequireClosed
     BackupSettings
     Move-Item -LiteralPath $release -Destination $dest
-    if ($Bootstrap) { InstallLauncher }
+    if ($null -eq $s) { InstallLauncher }
     $previous = $null
     if ($null -ne $s) { $previous = $s.active }
     WriteState $entry $previous
@@ -271,7 +349,8 @@ try {
     Write-Host "Stable launcher: $(Join-Path $root 'Start Activity.cmd')"
 } catch {
     $failed = $true
-    Write-Host ("Update stopped: "+$_.Exception.Message) -ForegroundColor Red
+    if ($CheckOnly) { CheckResult 'error' $checkFailure }
+    else { Write-Host ("Update stopped: "+$_.Exception.Message) -ForegroundColor Red }
 } finally {
     if ($stage -and (Test-Path -LiteralPath $stage)) { Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue }
     if ($locked) { $mutex.ReleaseMutex() }

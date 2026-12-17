@@ -73,21 +73,7 @@ internal static class Catalogue
     }
     public static string Download()
     {
-        ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
-        var req = (HttpWebRequest)WebRequest.Create(Endpoint);
-        req.UserAgent = "GameActivityLab/4.0"; req.AllowAutoRedirect = false; req.Timeout = 30000; req.ReadWriteTimeout = 30000;
-        req.AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate;
-        using (var response = (HttpWebResponse)req.GetResponse()) {
-            if (response.StatusCode != HttpStatusCode.OK) throw new IOException("HTTP " + (int)response.StatusCode);
-            using (var input = response.GetResponseStream()) using (var buffer = new MemoryStream()) {
-                byte[] block = new byte[32768]; int n;
-                while ((n = input.Read(block, 0, block.Length)) > 0) {
-                    if (buffer.Length + n > MaxBytes) throw new IOException("Catalogue exceeds size limit.");
-                    buffer.Write(block, 0, n);
-                }
-                return Encoding.UTF8.GetString(buffer.ToArray());
-            }
-        }
+        return Encoding.UTF8.GetString(CatalogueHttp.Read(Endpoint, MaxBytes, 30));
     }
 }
 internal sealed class WorkerSession : IDisposable
@@ -161,6 +147,11 @@ internal sealed class RotationPlan
     public void MarkStarted(DateTime utc) { DueUtc = utc + Duration; }
     public void Resume(DateTime utc, TimeSpan remaining) { DueUtc = utc + remaining; }
     public bool IsDue(DateTime utc) { return utc >= DueUtc; }
+    public void SelectQueuedTitle(string id){
+        int destination=Array.FindIndex(games,g=>g.Id==id);
+        if(destination<0)throw new InvalidOperationException("That game has left the queue.");
+        index=destination;
+    }
     public bool Advance()
     {
         if (Next == null) return false;
@@ -271,11 +262,11 @@ internal sealed partial class MainWindow : Form
         Resize += delegate { SendWindowState(); if (WindowState == FormWindowState.Minimized && trayOnMinimize.Checked) { tray.Visible = true; Hide(); } };
         FormClosing += OnClosing;
         search.TextChanged += delegate { Filter(); }; list.SelectedIndexChanged += delegate { SelectionChanged(); };
-        timer.Interval = 1000; timer.Tick += delegate { Tick(); RefreshChartsIfDue(); if(web==null)RefreshOverview(); else SendWebState(); }; if(!LocalStore.TestMode)timer.Start();
+        timer.Interval = 1000; timer.Tick += delegate { Tick(); RefreshChartsIfDue(); if(web==null)RefreshOverview(); else SendWebState(true); }; if(!LocalStore.TestMode)timer.Start();
         PrepareModernPages(body, library, right, current, rotationBox); InitializeExtras(); Filter(); UpdateSession(); UpdateRotationUI(); RefreshOverview();
         Shown += delegate { if (LocalStore.TestMode) { if(Environment.GetEnvironmentVariable("GAL_WEB_SMOKE")=="1")OpenWebHost(); return; } OpenWebHost(); if (File.Exists(Cache)) LoadCache(); else RefreshCatalogue(); };
     }
-    private static TableLayoutPanel Layout(int columns, int rows) { return new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = columns, RowCount = rows, Margin = Padding.Empty, Padding = Padding.Empty }; }
+    private new static TableLayoutPanel Layout(int columns, int rows) { return new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = columns, RowCount = rows, Margin = Padding.Empty, Padding = Padding.Empty }; }
     private static TableLayoutPanel Card(int rows) { var c = new RoundedTable { Dock=DockStyle.Fill, ColumnCount=1, RowCount=rows, Margin=Padding.Empty }; c.BackColor = SurfaceColor; c.Padding = new Padding(14, 10, 14, 10); c.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100)); return c; }
     private static TableLayoutPanel Pair() { var t = Layout(2, 1); t.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50)); t.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50)); return t; }
     private static Label LabelOf(string value, float size, Color color, bool bold) { var label = new Label { Text = value, Font = new Font("Segoe UI", size, bold ? FontStyle.Bold : FontStyle.Regular) }; StyleLabel(label, color); label.AutoEllipsis = true; return label; }
@@ -313,7 +304,7 @@ internal sealed partial class MainWindow : Form
             if ((e.State & DrawItemState.Focus) != 0) e.DrawFocusRectangle();
         };
     }
-    private void RestoreLauncher() { Show(); WindowState = FormWindowState.Normal; Activate(); tray.Visible = false; }
+    private void RestoreLauncher() { Show(); WindowState = FormWindowState.Normal; if(miniPlayer)MiniMode(false); Activate(); tray.Visible = false; }
     private async void LoadCache()
     {
         if (!File.Exists(Cache) || loading) return;
@@ -370,48 +361,98 @@ internal sealed partial class MainWindow : Form
         } else { queue.Items.Add(rule.Copy()); rotationNote = "Queued: " + rule.Name; SaveState(); }
         UpdateRotationUI();
     }
-    private void StartRotation(bool propagateFailure=false)
+    private void StartRotation(bool propagateFailure=false, bool planOnly=false, string firstId=null)
     {
         if (session != null || rotation != null || suspendedRule != null || cleanupBlocked || queue.Items.Count < 2) { if(propagateFailure)throw new InvalidOperationException("Stop current activity and add at least two games before starting rotation.");return; }
+        var originals = state.RandomDurations ? queue.Items.Cast<GameRule>().Select(g=>g.Minutes).ToArray() : null;
         try {
             queueFinished=false;
+            ClearSessionTimer();
+            resumeAfter=null;
             if(state.RandomDurations) RandomizeDurations(0,null,state.RandomMin,state.RandomMax);
             rotation = new RotationPlan(queue.Items.Cast<GameRule>(), TimeSpan.FromMinutes((double)minutes.Value), loopQueue.Checked);
-            if(LocalStore.TestMode){rotation.MarkStarted(DateTime.UtcNow);return;} // isolated smoke test: exercise real plan construction without launching a worker
+            if(firstId!=null)rotation.SelectQueuedTitle(firstId);
+            if(LocalStore.TestMode && planOnly){rotation.MarkStarted(DateTime.UtcNow);undoQueue.Clear();redoQueue.Clear();return;} // isolated smoke test: exercise real plan construction without launching a worker
             recoveryAttempts=0; session = Launch(rotation.Current);
             rotation.MarkStarted(DateTime.UtcNow);
-        } catch (Exception ex) { rotation = null; rotationNote = "Rotation start failed: " + ex.Message; if(propagateFailure)throw; }
+            undoQueue.Clear();redoQueue.Clear(); // Obsolete edits may refer to different games or duration settings.
+        } catch (Exception ex) {
+            rotation = null;
+            if (originals!=null) for(int i=0;i<originals.Length;i++) ((GameRule)queue.Items[i]).Minutes=originals[i];
+            rotationNote = "Rotation start failed: " + ex.Message;
+            if(propagateFailure)throw;
+        }
         UpdateSession(); UpdateRotationUI();
     }
-    private void SwitchGame()
+    // Applies to this session only. The Windows timer ticks even while the WebView is hidden.
+    private string stopPolicy="off";
+    private DateTime? stopAtUtc;
+    private bool endedByTimer;
+    private void ClearSessionTimer(){
+        stopAtUtc=null;
+        stopPolicy="off";
+        endedByTimer=false;
+    }
+    private void SetSessionTimer(string mode,int length){
+        if(mode=="off"){ClearSessionTimer();return;}
+        if(session==null && suspendedRule==null)throw new InvalidOperationException("Start a session first.");
+        if(mode=="after"){
+            if(length<1 || length>1440)throw new ArgumentException("Use a timer between 1 and 1440 minutes.");
+            stopAtUtc=DateTime.UtcNow.AddMinutes(length);
+        }else if((mode=="game"||mode=="cycle") && rotation!=null){
+            stopAtUtc=null;
+        }else throw new ArgumentException("This timer needs an active rotation.");
+        endedByTimer=false;
+        stopPolicy=mode;
+    }
+    private bool EndIfTimedOut(DateTime now,bool switchingTitle=false){
+        bool endAtBoundary=switchingTitle&&rotation!=null&&
+            (stopPolicy=="game" || (stopPolicy=="cycle"&&ActiveQueueIndex()==queue.Items.Count-1));
+        if(!endAtBoundary&&(!stopAtUtc.HasValue||now<stopAtUtc.Value))return false;
+        if(session!=null)endReason="Session timer";
+        StopAll();
+        endedByTimer=true;
+        queueRevision++;
+        SaveState(false);
+        return true;
+    }
+    private void SwitchGame(string destination=null)
     {
         if (rotation == null || switching || suspendedRule != null) return;
         switching = true;
-        try { SwitchGameCore(); }
+        try { SwitchGameCore(destination); }
         finally { switching = false; }
     }
-    private void SwitchGameCore()
+    private void SwitchGameCore(string destination)
     {
+        if(EndIfTimedOut(DateTime.UtcNow,true))return;
+        queueRevision++;
         if (session == null || !session.Running) { CancelRotation("Rotation stopped: worker exited unexpectedly."); UpdateSession(); UpdateRotationUI(); return; }
         endReason = "Rotation switch"; if (!StopSession()) { CancelRotation("Rotation stopped: previous worker cleanup failed. Use Stop to retry."); UpdateRotationUI(); return; }
-        if (!rotation.Advance()) { queueFinished=true; CancelRotation("Rotation completed; all workers stopped."); UpdateSession(); UpdateRotationUI(); return; }
+        if(destination!=null)rotation.SelectQueuedTitle(destination);
+        else if (!rotation.Advance()) { queueFinished=true; CancelRotation("Rotation completed; all workers stopped."); UpdateSession(); UpdateRotationUI(); return; }
         try {
-            if(ActiveQueueIndex()==0 && state.RandomDurations && state.RerollDurations){RandomizeDurations(0,null,state.RandomMin,state.RandomMax); rotation.Edit(queue.Items.Cast<GameRule>(),TimeSpan.FromMinutes((double)minutes.Value),loopQueue.Checked);}
+            if(destination==null && ActiveQueueIndex()==0 && state.RandomDurations && state.RerollDurations){undoQueue.Clear();redoQueue.Clear();RandomizeDurations(0,null,state.RandomMin,state.RandomMax); rotation.Edit(queue.Items.Cast<GameRule>(),TimeSpan.FromMinutes((double)minutes.Value),loopQueue.Checked);}
             recoveryAttempts=0; session = Launch(rotation.Current);
             rotation.MarkStarted(DateTime.UtcNow);
         } catch (Exception ex) { CancelRotation("Rotation stopped: next worker failed: " + ex.Message); }
         UpdateSession(); UpdateRotationUI();
     }
-    private void CancelRotation(string note) { rotation = null; rotationNote = note; }
+    private void CancelRotation(string note) {
+        rotation = null; rotationNote = note; ClearSessionTimer();
+        if (!closing && !queueFinished && !note.StartsWith("Rotation off"))
+            PostWeb(new { type="error", message=note });
+    }
     private void StopAll()
     {
-        queueFinished=false; manualPaused=false; suspendedRule = null; CancelRotation("Rotation off. Stopped by user.");
+        queueFinished=false; manualPaused=false; resumeAfter=null; suspendedRule = null; CancelRotation("Rotation off. Stopped by user.");
         if (StopSession()) UpdateSession(); else stop.Enabled=true;
         UpdateRotationUI();
     }
     private void Tick()
     {
         if (switching || closing || cleanupBlocked) return;
+        if (EndIfTimedOut(DateTime.UtcNow))return;
         MonitorEnvironment();
         if (suspendedRule != null) { UpdateRotationUI(); return; }
         if (session != null && !session.Running) { RecoverWorker(); if(cleanupBlocked)return; }
@@ -458,6 +499,87 @@ internal sealed partial class MainWindow : Form
             activityTitle.Text = session.Rule.Name; activity.Text = "PID " + p.Id + "  |  Elapsed " + ((int)elapsed.TotalHours).ToString("00") + ":" + elapsed.Minutes.ToString("00") + ":" + elapsed.Seconds.ToString("00");
             metrics.Text = String.Format("Private {0:F1} MiB  |  RAM {1:F1} MiB  |  CPU {2:F2}s", p.PrivateMemorySize64 / 1048576.0, p.WorkingSet64 / 1048576.0, p.TotalProcessorTime.TotalSeconds);
         } catch (Exception ex) { metrics.Text = "Metrics unavailable: " + ex.Message; }
+    }
+    // Run the same start/switch/stop paths as the desktop, isolated from the real catalogue.
+    internal void TestRotationLifecycle(List<string> report)
+    {
+        if (!LocalStore.TestMode || web!=null) throw new InvalidOperationException("Requires the isolated native test host.");
+        ReplaceQueue(new[] {
+            new GameRule { Id="101", Name="Neutral one", Path="gal-neutral-first.exe", Minutes=10 },
+            new GameRule { Id="102", Name="Neutral two", Path="gal-neutral-second.exe", Minutes=20 }
+        });
+        loopQueue.Checked=false;
+        state.RandomDurations=false;
+        nextMonitorUtc=DateTime.UtcNow.AddMinutes(10);
+        monitorKnown=true;
+        discordPresent=true;
+        realGame="";
+        try {
+            StartRotation(true);
+            if (rotation==null || session==null || !session.Running || session.Rule.Id!="101")
+                throw new Exception("The first rotation worker did not start.");
+            var first=session;
+            var deadline=rotation.DueUtc;
+            var oldDuration=rotation.Duration;
+            ReplaceQueue(QueuePlanner.Fit(queue.Items.Cast<GameRule>().ToArray(),ActiveQueueIndex()+1,35,(int)minutes.Value));
+            ApplyQueueEdit(oldDuration);
+            if (session!=first || !first.Running || rotation.DueUtc!=deadline || rotation.Next.Minutes!=35)
+                throw new Exception("A live budget edit interrupted the active worker or changed its deadline.");
+            report.Add("PASS live rotation start, worker continuity and unchanged deadline during budget edit");
+
+            PauseManual();
+            if (!manualPaused || session!=null || suspendedRule?.Id!="101" || Directory.Exists(first.Root))
+                throw new Exception("Pause did not clean up the first worker.");
+            var remaining=suspendedRemaining;
+            MonitorEnvironment();
+            if (!manualPaused || session!=null || suspendedRemaining!=remaining)
+                throw new Exception("Monitoring resumed a manually paused worker.");
+            PauseManual();
+            MonitorEnvironment();
+            if (!resumeAfter.HasValue || session!=null) throw new Exception("Resume skipped the grace period.");
+            resumeAfter=DateTime.UtcNow.AddSeconds(-1);
+            MonitorEnvironment();
+            if (session==null || !session.Running || session.Rule.Id!="101" || suspendedRule!=null ||
+                Math.Abs((rotation.DueUtc-DateTime.UtcNow-remaining).TotalSeconds)>5)
+                throw new Exception("Resume lost the current worker or remaining time.");
+            report.Add("PASS manual pause, grace period and resume with preserved rotation time");
+
+            var resumed=session;
+            SwitchGame();
+            if (session==null || !session.Running || session.Rule.Id!="102" || Directory.Exists(resumed.Root)
+                || rotation.Duration!=TimeSpan.FromMinutes(35))
+                throw new Exception("Rotation did not launch the updated next segment cleanly.");
+            var last=session;
+            SwitchGame();
+            if (!queueFinished || session!=null || rotation!=null || Directory.Exists(last.Root) ||
+                state.History.Any(h=>!h.EndedUtc.HasValue))
+                throw new Exception("The non-repeating rotation left a worker or unclosed record.");
+            report.Add("PASS rotation advance, final worker cleanup and history closure");
+            StartRotation(true,firstId:"102");
+            if(session?.Rule.Id!="102")throw new Exception("Unable to start at the selected entry.");
+            var jumpedFrom=session;
+            SwitchGame("101");
+            if(session?.Rule.Id!="101" || Directory.Exists(jumpedFrom.Root) || queue.Items.Cast<GameRule>().First().Id!="101")
+                throw new Exception("Jump changed queue order or left a worker running.");
+            SetSessionTimer("game",0);
+            var timed=session;
+            SwitchGame();
+            if(!endedByTimer || rotation!=null || session!=null || Directory.Exists(timed.Root))
+                throw new Exception("End of game timer did not cleanly stop playback.");
+            loopQueue.Checked=true;
+            StartRotation(true,firstId:"102");
+            SetSessionTimer("cycle",0);
+            SwitchGame();
+            if(!endedByTimer || session!=null || !loopQueue.Checked)throw new Exception("Cycle timer overrode repeat preferences.");
+            StartRotation(true);
+            SetSessionTimer("after",15);
+            var cutoff=stopAtUtc.Value;
+            if(EndIfTimedOut(cutoff.AddSeconds(-1)))throw new Exception("Deadline fired early.");
+            PauseManual();
+            if(!EndIfTimedOut(cutoff) || suspendedRule!=null || manualPaused || session!=null || !endedByTimer)
+                throw new Exception("Wall clock timer did not cancel a paused session.");
+            report.Add("PASS selected start, jump cleanup, single-game and cycle timers, timed stop while paused");
+        } finally { StopAll(); }
     }
     private void OnClosing(object sender, FormClosingEventArgs e) { if (switching) { e.Cancel = true; return; } suspendedRule=null; CancelRotation("Rotation off."); closing = true; SaveState(); if (!StopSession() && e.CloseReason != CloseReason.WindowsShutDown) { closing = false; e.Cancel = true; return; } if(!resourceBusy)resourceReader.Close(); ShutdownExtras(); DisposeModern(); if(web!=null)web.Dispose(); timer.Stop(); timer.Dispose(); tray.Visible = false; tray.Dispose(); }
 }
@@ -524,7 +646,7 @@ internal static class Program
                 Check(s2.Running && !Directory.Exists(root), "next worker launches after previous cleanup", report);
             }
             Check(!Directory.Exists(root2), "next worker cleanup", report);
-            using(var ui=new MainWindow()) { ui.Show(); Application.DoEvents(); ui.TestDesign(report); ui.Close(); }
+            using(var ui=new MainWindow()) { ui.Show(); Application.DoEvents(); ui.TestDesign(report); ui.TestRotationLifecycle(report); ui.Close(); }
         } catch (Exception ex) { report.Add(ex.ToString()); code = 1; }
         report.Add("Discord recognition and real resource usage are not verified by this self-test.");
         File.WriteAllLines(output, report.ToArray()); return code;
