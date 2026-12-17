@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState, useMemo, useDeferredValue } from 'react';
 import { Icon, Art, Button, live, post } from './elements';
-import { Minutes, Transport, pauseText } from './sessions';
+import { Minutes, Transport, pauseText, timerStatus } from './sessions';
 import { WorkerMenu, Performance } from './console';
 import { poolFor } from './planner';
 import { SavedQueues } from './workspace-tools';
@@ -127,7 +127,13 @@ export function MiniPlayer({ app }) {
         )}
         <div className="mini-cap">
           <Meter s={s} />
-          <span>{s.running ? (s.paused ? pauseText(s) : s.rotation ? 'In rotation' : 'Solo session') : 'Activity'}</span>
+          <span>
+            {s.running
+              ? s.paused
+                ? pauseText(s)
+                : timerStatus(s) || (s.rotation ? 'In rotation' : 'Solo session')
+              : 'Activity'}
+          </span>
           <Tool
             label={s.miniPinned ? 'Unpin window' : 'Pin window'}
             icon="pin"
@@ -191,14 +197,14 @@ function Player({ app }) {
     : s.running
       ? s.paused
         ? pauseText(s)
-        : timed
-          ? 'Now playing'
-          : 'Solo session'
-      : s.queueFinished
-        ? 'Rotation complete'
-        : id
-          ? 'Ready to play'
-          : 'No active session';
+        : timerStatus(s) || (timed ? 'Now playing' : 'Solo session')
+      : s.endedByTimer
+        ? 'Timer ended'
+        : s.queueFinished
+          ? 'Rotation complete'
+          : id
+            ? 'Ready to play'
+            : 'No active session';
   const title = game?.name || (s.ready ? 'Build a rotation' : 'Opening Activity');
   const style = s.theme.artStyle;
   return (
@@ -525,7 +531,7 @@ function Shelf({ app, begin, end, insert, inspect }) {
   );
 }
 
-function Sheet({ title, close, children }) {
+export function Sheet({ title, close, children }) {
   const ref = useRef(null);
   useEffect(() => {
     const node = ref.current;
@@ -552,7 +558,7 @@ function Sheet({ title, close, children }) {
     </dialog>
   );
 }
-function Deadline({ app, now, close }) {
+export function Deadline({ app, now, close }) {
   const s = app.state,
     initial = new Date(Math.ceil((now.getTime() + 2 * 3600000) / 900000) * 900000);
   const [date, setDate] = useState(dayKey(initial)),
@@ -740,7 +746,7 @@ function Starters({ app, ready }) {
     </div>
   );
 }
-function Queue({ app, now, drag, begin, end, insert, picked, setPicked }) {
+export function Queue({ app, now, drag, begin, end, insert, picked, setPicked }) {
   const s = app.state;
   const [sheet, setSheet] = useState(''),
     [over, setOver] = useState(-1);

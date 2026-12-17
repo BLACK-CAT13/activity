@@ -71,6 +71,9 @@
   const initial = games.slice(0, 6).map((g, i) => ({ id: g.id, minutes: [60, 90, 45, 75, 40, 50][i], locked: i === 2 }));
   const s = {
     current: null,
+    stopPolicy: 'off',
+    stopAtUtc: null,
+    endedByTimer: false,
     queueRevision: 0,
     running: false,
     rotation: false,
@@ -92,7 +95,7 @@
       labels: days.map((_, i) => date(6 - i).toLocaleDateString('en', { weekday: 'short' })),
     },
     settings: { tray: true, real: true, recovery: true, discord: false },
-    appVersion: '7.0.0-preview.3',
+    appVersion: '7.0.0-preview.4',
     catalogueStatus: 'Sample catalogue',
     defaultMinutes: 60,
     metadataStatus: 'Illustrative store data',
@@ -128,7 +131,12 @@
   const send = (type, payload) => listener?.({ data: structuredClone({ type, ...payload }) });
   const current = () => s.queue.findIndex((x) => x.id === s.activeQueueId);
   const state = () => {
-    s.upcoming = s.queue.slice(current() + 1).concat(s.repeat && s.rotation ? s.queue.slice(0, current()) : []);
+    s.upcoming =
+      s.stopPolicy === 'game'
+        ? []
+        : s.queue
+            .slice(current() + 1)
+            .concat(s.repeat && s.rotation && s.stopPolicy !== 'cycle' ? s.queue.slice(0, current()) : []);
     s.profiles = [...profiles.keys()];
     s.profileDetails = Array.from(profiles, ([name, p]) => ({
       name,
@@ -158,6 +166,7 @@
     const duration = rotate ? s.queue.find((q) => q.id === id).minutes * 60 : 0;
     Object.assign(s, {
       activeQueueId: rotate ? id : null,
+      endedByTimer: false,
       rotation: rotate,
       running: true,
       paused: false,
@@ -180,11 +189,21 @@
       paused: false,
       manualPaused: false,
       queueFinished: finished,
+      stopPolicy: 'off',
+      stopAtUtc: null,
+      endedByTimer: false,
       elapsed: 0,
       duration: 0,
       remaining: null,
     });
+  const finishAtBoundary = () => s.stopPolicy === 'game' || (s.stopPolicy === 'cycle' && current() === s.queue.length - 1);
+  const timerStop = () => {
+    stop();
+    s.endedByTimer = true;
+    s.queueRevision++;
+  };
   const next = () => {
+    if (finishAtBoundary()) return timerStop();
     s.queueRevision++;
     const i = current() + 1;
     if (i < s.queue.length || (s.repeat && s.queue.length > 1)) start(s.queue[i % s.queue.length].id, true);
@@ -297,21 +316,55 @@
     }
     switch (op) {
       case 'start':
+        s.queueRevision++;
         start(id, false);
         break;
+      case 'sessionTimer':
+        if (m.mode === 'after' && (!Number.isInteger(m.minutes) || m.minutes < 1 || m.minutes > 1440))
+          return error('Choose 1–1440 minutes.');
+        if (
+          m.mode !== 'off' &&
+          (!s.running ||
+            id !== s.current ||
+            !['after', 'game', 'cycle'].includes(m.mode) ||
+            (!s.rotation && m.mode !== 'after'))
+        )
+          return error('The current game changed.');
+        s.stopPolicy = m.mode;
+        s.stopAtUtc = m.mode === 'after' ? Date.now() + m.minutes * 60000 : null;
+        break;
+      case 'jump':
+        if (
+          s.paused ||
+          !s.rotation ||
+          finishAtBoundary() ||
+          m.activeId !== s.activeQueueId ||
+          !s.queue.some((x) => x.id === id)
+        )
+          return error('The game cannot be switched.');
+        if (id !== s.current) {
+          s.queueRevision++;
+          start(id, true);
+        }
+        break;
+      case 'rotateFrom':
       case 'rotate':
+        if (s.running || s.queue.length < 2 || (op === 'rotateFrom' && !s.queue.some((x) => x.id === id)))
+          return error('Choose a queued game to start.');
+        s.queueRevision++;
         undo.length = 0;
         redo.length = 0;
         if (s.randomDurations)
           for (const x of s.queue)
             if (!x.locked) x.minutes = s.randomMin + Math.floor(Math.random() * (s.randomMax - s.randomMin + 1));
-        start(s.queue[0].id, true);
+        start(op === 'rotateFrom' ? id : s.queue[0].id, true);
         break;
       case 'pause':
         s.paused = !s.paused;
         s.manualPaused = s.paused;
         break;
       case 'stop':
+        s.queueRevision++;
         stop();
         break;
       case 'next':
@@ -416,17 +469,22 @@
   }
   window.chrome = window.chrome || {};
   window.chrome.webview = { addEventListener: (n, f) => (listener = f), removeEventListener: () => {}, postMessage };
-  if (!preview) window.fixture = { requests, send, state, s, notes: () => notes, games };
-  if (preview)
-    setInterval(() => {
-      time++;
-      if (s.running && !s.paused) {
-        s.elapsed++;
-        if (s.rotation && --s.remaining <= 0) {
-          next();
-          state();
-        } else send('state', { state: { elapsed: s.elapsed, remaining: s.remaining } });
-      }
-      if (time % (s.resourceSeconds || 1) === 0) sampleAt(time);
-    }, 1000);
+  const tick = () => {
+    if (s.stopAtUtc && Date.now() >= s.stopAtUtc) {
+      timerStop();
+      state();
+      return;
+    }
+    time++;
+    if (s.running && !s.paused) {
+      s.elapsed++;
+      if (s.rotation && --s.remaining <= 0) {
+        next();
+        state();
+      } else send('state', { state: { elapsed: s.elapsed, remaining: s.remaining } });
+    }
+    if (time % (s.resourceSeconds || 1) === 0) sampleAt(time);
+  };
+  if (!preview) window.fixture = { requests, send, state, s, notes: () => notes, games, tick };
+  else setInterval(tick, 1000);
 })();

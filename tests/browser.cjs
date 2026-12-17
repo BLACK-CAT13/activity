@@ -153,6 +153,7 @@ const path = require('node:path'),
     await field('Note details', 'Unfinished draft');
     await click('History');
     await page.reload();
+    await click('Session status');
     await click('Notes');
     check((await label('Note details').inputValue()) === 'Unfinished draft', 'draft survives reload');
     await click('Resources');
@@ -179,7 +180,10 @@ const path = require('node:path'),
       await page.evaluate((text) => localStorage.setItem('gal-preview-theme', JSON.stringify({ text, mode: 'Dark' })), text);
       await page.reload();
       for (const name of ['Overview', 'Library', 'Favorites', 'Rotation', 'History', 'Resources', 'Notes', 'Settings']) {
-        await page.locator('nav').getByRole('button', { name, exact: true }).click();
+        if ((await page.locator('.play-room').count()) && ['Favorites', 'Resources', 'Notes'].includes(name)) {
+          await click('Session status');
+          await click(name);
+        } else await page.locator('nav').getByRole('button', { name, exact: true }).click();
         await page.evaluate(() => document.fonts.ready);
         const widths = await page.locator('.main').evaluate((el) => [el.clientWidth, el.scrollWidth]);
         check(widths[1] <= widths[0] + 2, name + ' overflow at ' + width + ' ' + widths.join('/'));

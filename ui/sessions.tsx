@@ -49,6 +49,14 @@ function Transport({ app, mini = false }) {
     </div>
   );
 }
+function timerStatus(s) {
+  if (!s.running) return '';
+  if (s.stopPolicy === 'after' && s.stopAtUtc)
+    return 'Stops at ' + new Date(s.stopAtUtc).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  if (s.stopPolicy === 'game') return 'Stops after this game';
+  if (s.stopPolicy === 'cycle') return 'Stops after this cycle';
+  return '';
+}
 function SessionBar({ app, game }) {
   const s = app.state;
   if (!s.running || s.page === 'Overview') return null;
@@ -58,7 +66,7 @@ function SessionBar({ app, game }) {
         <Art id={s.current} />
         <span>
           <strong>{game(s.current).name}</strong>
-          <small>{s.paused ? pauseText(s) : s.rotation ? 'In rotation' : 'Solo session'}</small>
+          <small>{s.paused ? pauseText(s) : timerStatus(s) || (s.rotation ? 'In rotation' : 'Solo session')}</small>
         </span>
       </button>
       <b>
@@ -441,4 +449,4 @@ function Budget({ app, game }) {
     </section>
   );
 }
-module.exports = { Transport, pauseText, SessionHero, SessionBar, Weekly, Minutes, Budget };
+module.exports = { timerStatus, Transport, pauseText, SessionHero, SessionBar, Weekly, Minutes, Budget };

@@ -25,6 +25,7 @@ const assert = require('node:assert/strict');
     const field = (name) => p.getByLabel(name, { exact: true });
     const state = () => p.evaluate(() => fixture.s);
     const q = async () => (await state()).queue.map((x) => x.id.split('|')[0]).join();
+    await click('Studio');
     await p.locator('.desk-track').first().waitFor();
     check((await p.locator('.game-print').count()) === 32, 'studio shelf');
     check(await btn('Undo queue change').isDisabled(), 'clean undo stack');

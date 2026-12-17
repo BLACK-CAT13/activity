@@ -13,6 +13,7 @@ const { SessionBar, SessionHero, Weekly, Minutes, Budget } = require('./sessions
 const { GameTiles, Detail, History, SavedViews, QuickPlay } = require('./collection.tsx');
 const { noteChanged, recoverNote, span, rotationTime } = require('./studio-model.js');
 const { setShelf } = require('./covers.tsx');
+const { PlayRoom } = require('./player-room.tsx');
 const { Studio, MiniPlayer } = require('./desk.tsx');
 const { Mast, Home } = require('./console.tsx');
 const { Ribbon, QuickMix, QueueTray } = require('./planner.tsx');
@@ -49,7 +50,7 @@ const types = ['Free to play', 'Single-player', 'Multiplayer', 'Installed (Steam
 
 const defaults = {
   mode: 'Dark',
-  hue: 82,
+  hue: 196,
   artStyle: 'Game cover',
   tint: 0,
   cardTint: 0,
@@ -543,6 +544,8 @@ class App extends R.Component {
     this.setState({
       page,
       theater: false,
+      studio: false,
+      playerSheet: null,
       board: false,
       editDashboard: false,
       detailId: null,
@@ -2140,7 +2143,7 @@ class App extends R.Component {
       theater = atHome && s.theater;
     return (
       <div
-        data-screen={atHome ? (theater ? 'home' : 'studio') : s.page}
+        data-screen={atHome ? (theater ? 'home' : s.studio ? 'studio' : 'play') : s.page}
         data-compact={s.sidebarMini || undefined}
         data-mini={s.mini || undefined}
         className={'shell ' + (dark ? 'dark ' : 'light ') + (t.motion ? '' : 'no-motion')}
@@ -2157,7 +2160,7 @@ class App extends R.Component {
               </div>
             )}
             <main
-              key={s.page + (s.board ? '-board' : theater ? '-theater' : '')}
+              key={s.page + (s.board ? '-board' : theater ? '-theater' : s.studio ? '-studio' : '')}
               data-page={s.page}
               className="main"
               onScroll={(e) => e.currentTarget.closest('.shell').classList.toggle('passed', e.currentTarget.scrollTop > 22)}
@@ -2167,8 +2170,10 @@ class App extends R.Component {
                   this.overview()
                 ) : theater ? (
                   <Home app={this} />
-                ) : (
+                ) : s.studio ? (
                   <Studio app={this} />
+                ) : (
+                  <PlayRoom app={this} />
                 )
               ) : s.page === 'Library' ? (
                 this.library()

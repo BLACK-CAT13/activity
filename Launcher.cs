@@ -147,6 +147,11 @@ internal sealed class RotationPlan
     public void MarkStarted(DateTime utc) { DueUtc = utc + Duration; }
     public void Resume(DateTime utc, TimeSpan remaining) { DueUtc = utc + remaining; }
     public bool IsDue(DateTime utc) { return utc >= DueUtc; }
+    public void SelectQueuedTitle(string id){
+        int destination=Array.FindIndex(games,g=>g.Id==id);
+        if(destination<0)throw new InvalidOperationException("That game has left the queue.");
+        index=destination;
+    }
     public bool Advance()
     {
         if (Next == null) return false;
@@ -356,15 +361,17 @@ internal sealed partial class MainWindow : Form
         } else { queue.Items.Add(rule.Copy()); rotationNote = "Queued: " + rule.Name; SaveState(); }
         UpdateRotationUI();
     }
-    private void StartRotation(bool propagateFailure=false, bool planOnly=false)
+    private void StartRotation(bool propagateFailure=false, bool planOnly=false, string firstId=null)
     {
         if (session != null || rotation != null || suspendedRule != null || cleanupBlocked || queue.Items.Count < 2) { if(propagateFailure)throw new InvalidOperationException("Stop current activity and add at least two games before starting rotation.");return; }
         var originals = state.RandomDurations ? queue.Items.Cast<GameRule>().Select(g=>g.Minutes).ToArray() : null;
         try {
             queueFinished=false;
+            ClearSessionTimer();
             resumeAfter=null;
             if(state.RandomDurations) RandomizeDurations(0,null,state.RandomMin,state.RandomMax);
             rotation = new RotationPlan(queue.Items.Cast<GameRule>(), TimeSpan.FromMinutes((double)minutes.Value), loopQueue.Checked);
+            if(firstId!=null)rotation.SelectQueuedTitle(firstId);
             if(LocalStore.TestMode && planOnly){rotation.MarkStarted(DateTime.UtcNow);undoQueue.Clear();redoQueue.Clear();return;} // isolated smoke test: exercise real plan construction without launching a worker
             recoveryAttempts=0; session = Launch(rotation.Current);
             rotation.MarkStarted(DateTime.UtcNow);
@@ -377,28 +384,62 @@ internal sealed partial class MainWindow : Form
         }
         UpdateSession(); UpdateRotationUI();
     }
-    private void SwitchGame()
+    // Applies to this session only. The Windows timer ticks even while the WebView is hidden.
+    private string stopPolicy="off";
+    private DateTime? stopAtUtc;
+    private bool endedByTimer;
+    private void ClearSessionTimer(){
+        stopAtUtc=null;
+        stopPolicy="off";
+        endedByTimer=false;
+    }
+    private void SetSessionTimer(string mode,int length){
+        if(mode=="off"){ClearSessionTimer();return;}
+        if(session==null && suspendedRule==null)throw new InvalidOperationException("Start a session first.");
+        if(mode=="after"){
+            if(length<1 || length>1440)throw new ArgumentException("Use a timer between 1 and 1440 minutes.");
+            stopAtUtc=DateTime.UtcNow.AddMinutes(length);
+        }else if((mode=="game"||mode=="cycle") && rotation!=null){
+            stopAtUtc=null;
+        }else throw new ArgumentException("This timer needs an active rotation.");
+        endedByTimer=false;
+        stopPolicy=mode;
+    }
+    private bool EndIfTimedOut(DateTime now,bool switchingTitle=false){
+        bool endAtBoundary=switchingTitle&&rotation!=null&&
+            (stopPolicy=="game" || (stopPolicy=="cycle"&&ActiveQueueIndex()==queue.Items.Count-1));
+        if(!endAtBoundary&&(!stopAtUtc.HasValue||now<stopAtUtc.Value))return false;
+        if(session!=null)endReason="Session timer";
+        StopAll();
+        endedByTimer=true;
+        queueRevision++;
+        SaveState(false);
+        return true;
+    }
+    private void SwitchGame(string destination=null)
     {
         if (rotation == null || switching || suspendedRule != null) return;
         switching = true;
-        try { SwitchGameCore(); }
+        try { SwitchGameCore(destination); }
         finally { switching = false; }
     }
-    private void SwitchGameCore()
+    private void SwitchGameCore(string destination)
     {
+        if(EndIfTimedOut(DateTime.UtcNow,true))return;
         queueRevision++;
         if (session == null || !session.Running) { CancelRotation("Rotation stopped: worker exited unexpectedly."); UpdateSession(); UpdateRotationUI(); return; }
         endReason = "Rotation switch"; if (!StopSession()) { CancelRotation("Rotation stopped: previous worker cleanup failed. Use Stop to retry."); UpdateRotationUI(); return; }
-        if (!rotation.Advance()) { queueFinished=true; CancelRotation("Rotation completed; all workers stopped."); UpdateSession(); UpdateRotationUI(); return; }
+        if(destination!=null)rotation.SelectQueuedTitle(destination);
+        else if (!rotation.Advance()) { queueFinished=true; CancelRotation("Rotation completed; all workers stopped."); UpdateSession(); UpdateRotationUI(); return; }
         try {
-            if(ActiveQueueIndex()==0 && state.RandomDurations && state.RerollDurations){undoQueue.Clear();redoQueue.Clear();RandomizeDurations(0,null,state.RandomMin,state.RandomMax); rotation.Edit(queue.Items.Cast<GameRule>(),TimeSpan.FromMinutes((double)minutes.Value),loopQueue.Checked);}
+            if(destination==null && ActiveQueueIndex()==0 && state.RandomDurations && state.RerollDurations){undoQueue.Clear();redoQueue.Clear();RandomizeDurations(0,null,state.RandomMin,state.RandomMax); rotation.Edit(queue.Items.Cast<GameRule>(),TimeSpan.FromMinutes((double)minutes.Value),loopQueue.Checked);}
             recoveryAttempts=0; session = Launch(rotation.Current);
             rotation.MarkStarted(DateTime.UtcNow);
         } catch (Exception ex) { CancelRotation("Rotation stopped: next worker failed: " + ex.Message); }
         UpdateSession(); UpdateRotationUI();
     }
     private void CancelRotation(string note) {
-        rotation = null; rotationNote = note;
+        rotation = null; rotationNote = note; ClearSessionTimer();
         if (!closing && !queueFinished && !note.StartsWith("Rotation off"))
             PostWeb(new { type="error", message=note });
     }
@@ -411,6 +452,7 @@ internal sealed partial class MainWindow : Form
     private void Tick()
     {
         if (switching || closing || cleanupBlocked) return;
+        if (EndIfTimedOut(DateTime.UtcNow))return;
         MonitorEnvironment();
         if (suspendedRule != null) { UpdateRotationUI(); return; }
         if (session != null && !session.Running) { RecoverWorker(); if(cleanupBlocked)return; }
@@ -513,6 +555,30 @@ internal sealed partial class MainWindow : Form
                 state.History.Any(h=>!h.EndedUtc.HasValue))
                 throw new Exception("The non-repeating rotation left a worker or unclosed record.");
             report.Add("PASS rotation advance, final worker cleanup and history closure");
+            StartRotation(true,firstId:"102");
+            if(session?.Rule.Id!="102")throw new Exception("Unable to start at the selected entry.");
+            var jumpedFrom=session;
+            SwitchGame("101");
+            if(session?.Rule.Id!="101" || Directory.Exists(jumpedFrom.Root) || queue.Items.Cast<GameRule>().First().Id!="101")
+                throw new Exception("Jump changed queue order or left a worker running.");
+            SetSessionTimer("game",0);
+            var timed=session;
+            SwitchGame();
+            if(!endedByTimer || rotation!=null || session!=null || Directory.Exists(timed.Root))
+                throw new Exception("End of game timer did not cleanly stop playback.");
+            loopQueue.Checked=true;
+            StartRotation(true,firstId:"102");
+            SetSessionTimer("cycle",0);
+            SwitchGame();
+            if(!endedByTimer || session!=null || !loopQueue.Checked)throw new Exception("Cycle timer overrode repeat preferences.");
+            StartRotation(true);
+            SetSessionTimer("after",15);
+            var cutoff=stopAtUtc.Value;
+            if(EndIfTimedOut(cutoff.AddSeconds(-1)))throw new Exception("Deadline fired early.");
+            PauseManual();
+            if(!EndIfTimedOut(cutoff) || suspendedRule!=null || manualPaused || session!=null || !endedByTimer)
+                throw new Exception("Wall clock timer did not cancel a paused session.");
+            report.Add("PASS selected start, jump cleanup, single-game and cycle timers, timed stop while paused");
         } finally { StopAll(); }
     }
     private void OnClosing(object sender, FormClosingEventArgs e) { if (switching) { e.Cancel = true; return; } suspendedRule=null; CancelRotation("Rotation off."); closing = true; SaveState(); if (!StopSession() && e.CloseReason != CloseReason.WindowsShutDown) { closing = false; e.Cancel = true; return; } if(!resourceBusy)resourceReader.Close(); ShutdownExtras(); DisposeModern(); if(web!=null)web.Dispose(); timer.Stop(); timer.Dispose(); tray.Visible = false; tray.Dispose(); }

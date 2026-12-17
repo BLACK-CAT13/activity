@@ -1,12 +1,12 @@
 import React, { useRef, useEffect, useState, useMemo } from 'react';
 import { Icon, Button, Art, live, post } from './elements';
-import { Transport, pauseText, Minutes } from './sessions';
+import { Transport, pauseText, timerStatus, Minutes } from './sessions';
 import { span, clock, rotationTime } from './studio-model';
 import { percent, validPercent } from './visual-system';
 
 const twin = (n) => String(n).padStart(2, '0');
 function drag(e) {
-  if (live && e.button === 0 && !e.target.closest('button'))
+  if (live && e.button === 0 && !e.target.closest('button, .flyout, nav'))
     post('windowCommand', { action: e.detail === 2 ? 'maximize' : 'drag' });
 }
 function useDismiss(ref, opened, close) {
@@ -26,7 +26,8 @@ function useDismiss(ref, opened, close) {
 export function Mast({ app, nav, draft }) {
   const s = app.state,
     theater = s.page === 'Overview' && !s.board && s.theater,
-    studio = s.page === 'Overview' && !s.board && !s.theater,
+    studio = s.page === 'Overview' && !s.board && !s.theater && s.studio,
+    room = s.page === 'Overview' && !s.board && !s.theater && !s.studio,
     compact = s.sidebarMini,
     integrated = live && s.theme.chrome !== 'native' && !window.activityDemo;
   const [info, setInfo] = useState(false),
@@ -36,14 +37,14 @@ export function Mast({ app, nav, draft }) {
   const item = ([label, icon], tool = false) => (
     <button
       className={'destination ' + (tool ? 'tool' : '')}
-      title={label === 'Overview' ? 'Home' : label}
+      title={label === 'Overview' ? 'Player' : label}
       key={label}
       aria-label={label}
-      aria-current={s.page === label && !theater && !(s.board && label === 'Overview') ? 'page' : undefined}
+      aria-current={s.page === label && (label !== 'Overview' || room) ? 'page' : undefined}
       onClick={() => app.go(label)}
     >
       <Icon name={label === 'Overview' ? 'home' : icon} size={19} />
-      {(!tool || !theater) && <span>{label === 'Overview' ? 'Home' : label}</span>}
+      {!tool && <span>{label === 'Overview' ? 'Player' : label}</span>}
       {label === 'Notes' && draft && <i />}
     </button>
   );
@@ -51,7 +52,7 @@ export function Mast({ app, nav, draft }) {
     <>
       <header
         inert={!!s.mini}
-        className={'mast ' + (integrated ? 'window-chrome ' : '') + (compact ? 'tight-nav' : '')}
+        className={'mast room-mast ' + (integrated ? 'window-chrome ' : '') + (compact ? 'tight-nav' : '')}
         onPointerDown={integrated ? drag : undefined}
       >
         <div className="wordmark" title="Activity">
@@ -60,69 +61,72 @@ export function Mast({ app, nav, draft }) {
           </svg>
           <b>Activity</b>
         </div>
-        <div className="mode-switch">
-          <button aria-label="Studio" aria-pressed={!!studio} onClick={() => app.go('Overview')} title="Studio">
-            <Icon name="studio" size={16} />
-            <span>Studio</span>
-          </button>
-          <button
-            aria-label="Theater"
-            aria-pressed={!!theater}
-            onClick={() =>
-              app.setState({ page: 'Overview', theater: true, board: false, editDashboard: false, appearance: false })
-            }
-            title="Theater"
-          >
-            <Icon name="cinema" size={16} />
-            <span>Theater</span>
-          </button>
-          {live && (
-            <button aria-label="Mini player" title="Mini player" onClick={() => post('windowCommand', { action: 'mini' })}>
-              <Icon name="mini" size={16} />
-              <span>Mini</span>
-            </button>
-          )}
-        </div>
         <nav aria-label="Workspace">
-          <div className="dest-main">{(theater ? [1, 3, 4] : [0, 1, 3, 4]).map((i) => item(nav[i]))}</div>
-          <div className="dest-tools">
-            {[2, 5, 6].map((i) => item(nav[i], true))}
+          <div className="dest-main">
+            {item(nav[0])}
+            {item(nav[1])}
             <button
-              className="destination tool color-tool"
+              className="destination"
+              aria-label="Studio"
+              title="Studio"
+              aria-current={studio ? 'page' : undefined}
+              onClick={() => {
+                app.go('Overview');
+                app.setState({ studio: true });
+              }}
+            >
+              <Icon name="studio" size={18} />
+              <span>Studio</span>
+            </button>
+            {item(nav[3])}
+            {item(nav[4])}
+          </div>
+          <div className="dest-tools">
+            {(!room || compact) && [2, 5, 6].map((i) => item(nav[i], true))}
+            {room && !compact && (
+              <button
+                className="destination tool"
+                title="Find a game"
+                aria-label="Find a game"
+                onClick={() => app.setState({ playerSheet: 'find' })}
+              >
+                <Icon name="search" size={20} />
+              </button>
+            )}
+            <button
+              className="destination tool"
               title="Appearance"
               aria-label="Appearance"
-              aria-expanded={s.appearance}
+              aria-expanded={!!s.appearance}
               onClick={() => app.setState({ appearance: !s.appearance })}
             >
               <Icon name="palette" size={19} />
             </button>
             {item(nav[7], true)}
+            {live && (
+              <button
+                className="destination tool"
+                aria-label="Mini player"
+                title="Mini player"
+                onClick={() => post('windowCommand', { action: 'mini' })}
+              >
+                <Icon name="mini" size={19} />
+              </button>
+            )}
+            {!theater && (
+              <button
+                className="destination tool"
+                aria-label="Theater"
+                title="Theater"
+                onClick={() =>
+                  app.setState({ page: 'Overview', theater: true, board: false, editDashboard: false, appearance: false })
+                }
+              >
+                <Icon name="cinema" size={19} />
+              </button>
+            )}
           </div>
         </nav>
-        {!theater && (
-          <div className="mast-extra">
-            {!s.board && (
-              <button
-                className="board-link"
-                title="My dashboard"
-                aria-label="My dashboard"
-                onClick={() => app.setState({ page: 'Overview', board: true, editDashboard: false })}
-              >
-                <Icon name="layout" size={16} /> <span>My dashboard</span>
-              </button>
-            )}
-            {studio && (
-              <button
-                className="icon-btn"
-                title="Customize dashboard"
-                aria-label="Customize dashboard"
-                onClick={() => app.setState({ board: true, editDashboard: true })}
-              >
-                <Icon name="sliders" size={16} />
-              </button>
-            )}
-          </div>
-        )}
         <div className="status-anchor" ref={anchor}>
           <button
             className="app-state"
@@ -131,12 +135,49 @@ export function Mast({ app, nav, draft }) {
             aria-expanded={info}
             onClick={() => setInfo(!info)}
           >
-            <i className={s.discord ? 'online' : ''} />
-            <span>{window.activityDemo ? 'Preview' : status}</span>
-            <Icon name="down" size={13} />
+            <Icon name="more" size={20} />
+            {draft && <i className="draft-dot" />}
           </button>
           {info && (
             <aside className="flyout diagnostics">
+              <div className="tools-home">
+                {!s.board && (
+                  <Button
+                    icon="layout"
+                    onClick={() => {
+                      app.setState({ page: 'Overview', board: true, editDashboard: false });
+                      setInfo(false);
+                    }}
+                  >
+                    My dashboard
+                  </Button>
+                )}
+                {!s.board && (
+                  <Button
+                    icon="sliders"
+                    onClick={() => {
+                      app.setState({ page: 'Overview', board: true, editDashboard: true });
+                      setInfo(false);
+                    }}
+                  >
+                    Customize dashboard
+                  </Button>
+                )}
+                {room &&
+                  !compact &&
+                  [2, 5, 6].map((i) => (
+                    <Button
+                      key={i}
+                      icon={nav[i][1]}
+                      onClick={() => {
+                        app.go(nav[i][0]);
+                        setInfo(false);
+                      }}
+                    >
+                      {nav[i][0]}
+                    </Button>
+                  ))}
+              </div>
               <strong>Session status</strong>
               <p>
                 Discord <b>{window.activityDemo ? 'Simulated' : status}</b>
@@ -330,8 +371,14 @@ function Now({ app }) {
     if (!liveNow) setFocus(false);
   }, [liveNow]);
   const title = g?.name || (app.games().length ? 'Choose your game' : 'Your next session');
-  const homeStatus = s.paused ? 'Paused' : s.rotation ? 'In rotation' : 'Solo session';
-  const idleLabel = s.queueFinished ? 'Rotation complete' : s.queue.length ? 'Up first' : 'No active session';
+  const homeStatus = s.paused ? 'Paused' : timerStatus(s) || (s.rotation ? 'In rotation' : 'Solo session');
+  const idleLabel = s.endedByTimer
+    ? 'Timer ended'
+    : s.queueFinished
+      ? 'Rotation complete'
+      : s.queue.length
+        ? 'Up first'
+        : 'No active session';
   const [mainTime, lastTime] = reverse ? [s.remaining, s.elapsed] : [s.elapsed, s.remaining];
   return (
     <section
@@ -482,7 +529,7 @@ function Now({ app }) {
     </section>
   );
 }
-function shelfItems(s, app, mode) {
+export function shelfItems(s, app, mode) {
   if (mode === 'queue') {
     if (s.queue.length) return s.queue;
     // Keep the first visit useful without inventing a queue or starting a worker.
@@ -762,7 +809,7 @@ export function Home({ app }) {
         e.key === 'Escape' &&
         !document.querySelector('.feature.focus-room, [role="dialog"], dialog[open], .flyout, .popover-dismiss, .mini-player')
       )
-        app.go('Overview');
+        app.setState({ theater: false });
     };
     document.addEventListener('keydown', escape);
     return () => document.removeEventListener('keydown', escape);

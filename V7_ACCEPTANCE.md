@@ -8,10 +8,11 @@ This branch targets develop. Release manifests and the native worker are unchang
 | --- | --- |
 | Frontend | Clean locked npm install and optimized React bundle. Inter and Space Grotesk Latin and Latin Extended files and their licenses are packaged locally. |
 | Models | 4,340 budget cases plus time formatting, history, draft conflict recovery, search, profile and theme checks. |
-| Chromium | 78 browser checks, 45 interaction checks and 54 Studio checks with an isolated fixture. The layout suite includes 840×580 and 980×680 at 120% text, 1360×870 and 1920×1080. Studio controls were checked at nine sizes from 840×580 to 2560×1440 plus 428×164 for Mini. Theater control collisions were checked across eight sizes up to 2560×1080. Four monitor modes also checked across widget widths at four window sizes. |
+| Chromium | 78 browser checks, 45 interaction checks, 54 Studio checks and 52 Player checks with an isolated fixture. The layout suite includes 840×580 and 980×680 at 120% text, 1360×870 and 1920×1080. Studio controls were checked at nine sizes from 840×580 to 2560×1440 plus 428×164 for Mini. Theater control collisions were checked across eight sizes up to 2560×1080. Four monitor modes also checked across widget widths at four window sizes. |
+| Player | Cover browsing, drag and keyboard scheduling, explicit jumps, stale command rejection, queue edits, cutoff policies, Mini, pause handling and large text at 12 window sizes. The 5,000-title catalogue and 1,000-entry queue were also exercised in a separate browser run. |
 | Portable C# | Isolated runs of the platform-independent methods covering live plan edits, budgets, path matching, Steam parsing fixtures, atomic notes, profiles, SQLite migration, recovery and rollback reconciliation. |
 | Windows target | The unchanged worker was cross-compiled with Framework 4.8 references. The .NET 10 host built with the NuGet lock and published for self-contained Windows x64. |
-| Windows CI | See the run for the head commit. The workflow runs Build.ps1 on Windows, including an isolated two-worker rotation, live budget edit, manual pause and resume, switch, cleanup and the real WebView2 smoke test. The WebView2 test uses a plan without a worker. It also checks Studio, Theater, Mini, pin state and size restoration, timeline rendering, timed mix allocation, positioned insertion, undo, redo, stale drops and duplicate rejection. The separate native test launches neutral workers. The package step depends on successful tests. |
+| Windows CI | See the run for the head commit. The workflow runs Build.ps1 on Windows, including an isolated two-worker rotation, live budget edit, manual pause and resume, switch, cleanup and the real WebView2 smoke test. The WebView2 test uses a plan without a worker. It also checks the default Player, rejection of unknown queue targets, starting partway through the queue, Studio, Theater, Mini, pin state and size restoration, timeline rendering, timed mix allocation, positioned insertion, undo, redo, stale drops and duplicate rejection. The separate native test launches neutral workers to check jumps, cleanup and timer expiry during both playback and pause. The package step depends on successful tests. |
 
 Run the browser checks from the repository root with Playwright installed for Node and a Chromium browser available. Set the CHROMIUM_PATH environment variable for a custom executable.
 
@@ -25,11 +26,14 @@ node studio_checks.cjs
 node tests/browser.cjs
 node tests/interaction.cjs
 node tests/studio.cjs
+node tests/room.cjs
 ```
 
 The fixture lives under tests and is excluded from the Windows build. The older Python browser scripts target historical standalone prototypes.
 
 ## Manual checks before a release
+
+- [ ] Leave a short session timer running in the tray. Verify the stop and check the next rotation uses the saved repeat setting. Repeat over Windows sleep and resume.
 
 - [ ] Test an existing profile after making a backup. Verify appearance, dashboard layouts, favorites, saved queues, note drafts, local history and restart persistence.
 - [ ] Run a two-game rotation. Confirm duration entry can be cleared without switching games. Apply a budget, undo, advance, pause, resume, clear upcoming games and verify worker cleanup. Check elapsed time while editing unrelated entries.
