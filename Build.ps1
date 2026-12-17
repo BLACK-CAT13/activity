@@ -15,6 +15,10 @@ New-Item -ItemType Directory -Path $out -Force | Out-Null
 $build = Join-Path $env:TEMP ('GAL-build-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $build | Out-Null
 try {
+    $feedTest=Join-Path $build 'update test'
+    $powershell=Join-Path $env:WINDIR 'System32\WindowsPowerShell\v1.0\powershell.exe'
+    & $powershell -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File (Join-Path $root 'TestUpdateCheck.ps1') -Sandbox $feedTest
+    if ($LASTEXITCODE -ne 0) { throw 'Isolated Git update checks failed.' }
     if (!(Get-Command dotnet.exe -ErrorAction SilentlyContinue)) { throw 'Install the .NET 10 SDK (x64) before building this modernization candidate.' }
     $sdks = & dotnet.exe --list-sdks
     if ($LASTEXITCODE -ne 0 -or !($sdks -match '^10\.')) { throw '.NET 10 SDK is required.' }
@@ -73,11 +77,15 @@ try {
     Write-Host 'Testing actual WebView2 startup and native bridge (isolated settings, no game launch)...'
     $webReport = Join-Path $out 'web-smoke.txt'
     if (Test-Path -LiteralPath $webReport) { Remove-Item -LiteralPath $webReport }
-    $smoke = Start-Process -FilePath $final -ArgumentList ('--web-smoke "' + $webReport + '"') -PassThru
+    Copy-Item -LiteralPath (Join-Path $root 'LocalUpdate.ps1'),(Join-Path $root 'UpdateWindow.ps1'),(Join-Path $root 'ReleaseSecurity.ps1'),(Join-Path $root 'ReleaseInventory.ps1') -Destination $out -Force
+    $priorFeed=$env:ACTIVITY_SMOKE_FEED
+    try {
+        $env:ACTIVITY_SMOKE_FEED=Join-Path $feedTest 'remote'
+        $smoke = Start-Process -FilePath $final -ArgumentList ('--web-smoke "' + $webReport + '"') -PassThru
+    } finally { $env:ACTIVITY_SMOKE_FEED=$priorFeed }
     if (!$smoke.WaitForExit(180000)) { Stop-Process -Id $smoke.Id -Force; throw 'WebView2 smoke test timed out.' }
     if (Test-Path -LiteralPath $webReport) { Get-Content -LiteralPath $webReport }
     if ($smoke.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $webReport)) { throw 'WebView2 smoke test failed; inspect release/web-smoke.txt and confirm runtime installation.' }
-    Copy-Item -LiteralPath (Join-Path $root 'LocalUpdate.ps1'),(Join-Path $root 'UpdateWindow.ps1'),(Join-Path $root 'ReleaseSecurity.ps1'),(Join-Path $root 'ReleaseInventory.ps1') -Destination $out -Force
     Get-FileHash -LiteralPath $final -Algorithm SHA256 | Format-List | Out-String | Set-Content -LiteralPath (Join-Path $out 'SHA256.txt')
     $inventory=Join-Path $out 'SHA256-FILES.json'
     if(Test-Path -LiteralPath $inventory){Remove-Item -LiteralPath $inventory -Force}

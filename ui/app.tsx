@@ -73,6 +73,7 @@ const storage = (key, fallback) => {
     return fallback;
   }
 };
+const updatePreference = storage('activity-update-channel', null);
 // Player used to inherit a wallpaper and the collapsed state of a sidebar
 // that no longer exists. Keep those preferences intact for one-click restore.
 const appearanceKey = 'activity-appearance-v7';
@@ -167,6 +168,13 @@ class App extends R.Component {
   acceptState = (state) =>
     this.setState((s) => {
       const patch = { ...state, ready: true };
+      if (state.appVersion && !s.updateChannel) {
+        patch.updateChannel = state.appVersion.includes('-beta.')
+          ? 'beta'
+          : state.appVersion.includes('-dev.')
+            ? 'development'
+            : 'stable';
+      }
       if (state.queue) {
         const active = state.rotation ? state.queue.findIndex((x) => x.id === state.activeQueueId) : -1;
         const available = new Set(
@@ -221,7 +229,9 @@ class App extends R.Component {
       randomCount: 10,
       randomMinutes: 120,
       randomPreview: null,
-      updateChannel: storage('activity-update-channel', 'stable'),
+      updateChannel: ['stable', 'beta', 'development'].includes(updatePreference) ? updatePreference : '',
+      updateStatus: '',
+      updateMessage: '',
       queueSearch: '',
       queueFollow: storage('activity-queue-follow', { enabled: true }).enabled !== false,
       queueSelected: [],
@@ -335,6 +345,8 @@ class App extends R.Component {
           this.setState({ metadataStatus: m.metadataStatus || '', chartUtc: m.chartUtc || '' });
         } else if (m.type === 'state') {
           this.acceptState(m.state);
+        } else if (m.type === 'updateResult') {
+          this.setState((s) => (m.channel === s.updateChannel ? { updateStatus: m.status, updateMessage: m.message } : null));
         } else if (m.type === 'queueResult') {
           this.setState({
             queuePending: false,
@@ -1899,41 +1911,73 @@ class App extends R.Component {
               </Button>
             </section>
           )}
-          {live && matches('Software updates release channel stable development beta') && (
-            <section className="panel">
-              <h2>Software updates</h2>
-              <p className="section-copy">
-                Check the private repository for approved updates. The local updater builds and validates them before
-                activation.
-              </p>
-              <div className="discover-tools">
-                <label>
-                  Release channel{' '}
-                  <select
-                    aria-label="Release channel"
-                    value={this.state.updateChannel}
-                    onChange={(e) => {
-                      const updateChannel = e.target.value;
-                      this.setState({ updateChannel });
-                      try {
-                        localStorage.setItem('activity-update-channel', JSON.stringify(updateChannel));
-                      } catch {}
+          {live &&
+            !window.activityDemo &&
+            matches('Software updates check for updates release channel stable development beta') && (
+              <section className="panel">
+                <h2>Software updates</h2>
+                <p className="section-copy">
+                  Running Activity {this.state.appVersion}. Check the private repository for an approved release.
+                </p>
+                <div className="discover-tools">
+                  <label>
+                    Release channel{' '}
+                    <select
+                      aria-label="Release channel"
+                      value={this.state.updateChannel || 'stable'}
+                      disabled={this.state.updateStatus === 'checking'}
+                      onChange={(e) => {
+                        const updateChannel = e.target.value;
+                        this.setState({ updateChannel, updateStatus: '', updateMessage: '' });
+                        try {
+                          localStorage.setItem('activity-update-channel', JSON.stringify(updateChannel));
+                        } catch {
+                          this.toast('Channel changed for this session. Could not save the preference.');
+                        }
+                      }}
+                    >
+                      <option value="stable">Stable</option>
+                      <option value="beta">Beta</option>
+                      <option value="development">Development</option>
+                    </select>
+                  </label>
+                  <Button
+                    data-check-updates
+                    icon="refresh"
+                    disabled={!this.state.updateChannel || this.state.updateStatus === 'checking'}
+                    onClick={() => {
+                      this.setState({
+                        updateStatus: 'checking',
+                        updateMessage: 'Checking the ' + this.state.updateChannel + ' channel…',
+                      });
+                      post('checkUpdates', { channel: this.state.updateChannel });
                     }}
                   >
-                    <option value="stable">Stable</option>
-                    <option value="beta">Beta</option>
-                    <option value="development">Development</option>
-                  </select>
-                </label>
-                <Button icon="refresh" onClick={() => post('checkUpdates', { channel: this.state.updateChannel })}>
-                  Check for updates
-                </Button>
-              </div>
-              <p className="footnote">
-                Only approved releases are offered. Switching channels never automatically downgrades the installed version.
-              </p>
-            </section>
-          )}
+                    {this.state.updateStatus === 'checking' ? 'Checking…' : 'Check for updates'}
+                  </Button>
+                  {this.state.updateStatus === 'available' && (
+                    <Button
+                      data-review-update
+                      kind="primary"
+                      onClick={() => {
+                        this.setState({ updateStatus: 'opening', updateMessage: 'Opening updater…' });
+                        post('reviewUpdate', { channel: this.state.updateChannel });
+                      }}
+                    >
+                      Review update
+                    </Button>
+                  )}
+                </div>
+                <div role="status" aria-live="polite" data-update-status={this.state.updateStatus}>
+                  {this.state.updateMessage && <p className="section-copy">{this.state.updateMessage}</p>}
+                </div>
+                <p className="footnote">
+                  {this.state.updateStatus === 'available'
+                    ? 'Building requires Node.js with npm and the .NET 10 SDK. You’ll confirm the build and installation separately.'
+                    : 'Requires Git for Windows with access to the private repository. Checking leaves your session running.'}
+                </p>
+              </section>
+            )}
           {matches('Appearance home theme artwork font color accent text size spacing window frame compact navigation') && (
             <section className="panel">
               <h2>Appearance</h2>

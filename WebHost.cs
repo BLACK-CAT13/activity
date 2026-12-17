@@ -74,6 +74,17 @@ internal sealed partial class MainWindow {
             await browser.ExecuteScriptAsync("Array.from(document.querySelectorAll('button')).find(b=>b.getAttribute('aria-label')==='Settings').click()");
             await Task.Delay(350);
             if(await browser.ExecuteScriptAsync("document.body.innerText.includes('Check for updates')")!="true")throw new IOException("Update settings missing.");
+            if(await browser.ExecuteScriptAsync("document.querySelector('[aria-label=\"Release channel\"]').value")!="\"beta\"")
+                throw new IOException("Beta build did not default to its own channel.");
+            await browser.ExecuteScriptAsync("document.querySelector('[data-check-updates]').click()");
+            for(int i=0; i<160 && window.updateOffer==null; i++){
+                await Task.Delay(200);
+                if(await browser.ExecuteScriptAsync("Boolean(document.querySelector('[data-update-status=error]'))")=="true")
+                    throw new IOException("In-app update check failed. "+await browser.ExecuteScriptAsync("document.querySelector('[data-update-status]').textContent"));
+            }
+            if(window.updateOffer?.Channel!="beta" ||
+                await browser.ExecuteScriptAsync("Boolean(document.querySelector('[data-update-status=available]')?.textContent.includes('999.0.0-beta.1') && document.querySelector('[data-review-update]'))")!="true")
+                throw new IOException("Beta check did not offer the isolated release in Settings.");
             // Exercise real rendered components with isolated, explicitly synthetic telemetry.
             window.PostWeb(new{type="resources",sample=new ResourceSample{timestamp=DateTime.UtcNow.ToString("o"),cpu=8,cpuTemp=51,ram=40,ramUsed=12.8,ramTotal=32,gpu=3,gpuTemp=38,vram=18,vramUsed=2.2,vramTotal=12,gpuPower=16,gpuClock=405,gpuFanRpm=0,cpuName="CPU fixture",gpuName="GPU fixture",cores=new[]{new CoreReading{name="CPU / Core #1",load=12}}}});
             await browser.ExecuteScriptAsync("Array.from(document.querySelectorAll('button')).find(b=>b.getAttribute('aria-label')==='Resources').click()");
@@ -290,7 +301,7 @@ internal sealed partial class MainWindow {
             await browser.ExecuteScriptAsync("document.querySelector('[aria-label=\"Expand player\"]').click()");
             await Task.Delay(350);
             if(window.miniPlayer || window.Size!=originalSize || window.TopMost!=wasPinned || window.queue.Items.Count!=3)throw new IOException("Window or queue was not restored.");
-            result="PASS: Actual WebView2 player, navigation, preview preset, cover save, dock, Player queue move and undo, selected start, unknown ID rejection, Studio, Theater, mini player, unpin/restore, insertion, redo, stale rejection, timeline, timed mix, atomic undo, duplicate rejection, rotation start/stop command and plan construction (no worker launched), profiles, consecutive distinct notes, editing and Save as new, plus existing dashboard/theme tests.";exit=0;
+            result="PASS: Actual WebView2 beta update check against isolated Git, player, navigation, preview preset, cover save, dock, Player queue move and undo, selected start, unknown ID rejection, Studio, Theater, mini player, unpin/restore, insertion, redo, stale rejection, timeline, timed mix, atomic undo, duplicate rejection, rotation start/stop command and plan construction (no worker launched), profiles, consecutive distinct notes, editing and Save as new, plus existing dashboard/theme tests.";exit=0;
         }catch(Exception ex){result="FAIL: "+ex.Message;}finally{window.Close();}};Application.Run(window);}File.WriteAllText(report,result+Environment.NewLine);return exit;}
     private void SendNotes(string message=null,string savedId=null){try{PostWeb(new{type="notes",notes=NotesStore.Read(),message,savedId});}catch(Exception ex){PostWeb(new{type="notesError",message=ex.Message});}}
     private void PostWeb(object msg){if(!webReady||closing||web==null||web.CoreWebView2==null)return;try{web.CoreWebView2.PostWebMessageAsJson(wire.Serialize(msg));}catch(Exception ex){LocalStore.Log("web-message-error",ex.Message);}}
@@ -305,6 +316,7 @@ internal sealed partial class MainWindow {
     private string cachedInstalledVersion;
     private string InstalledVersion(){if(cachedInstalledVersion!=null)return cachedInstalledVersion;return cachedInstalledVersion=ReadInstalledVersion();}
     private string ReadInstalledVersion(){
+        if(LocalStore.TestMode)return BuildVersion;
         try{
             var root=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),@"Activity\LocalUpdates");
             var f=Path.Combine(root,"active.json");if(!File.Exists(f)||new FileInfo(f).Length>65536)return BuildVersion;
@@ -372,7 +384,8 @@ internal sealed partial class MainWindow {
         switch(op){
         case "windowTheme":ApplyWindowTheme(BoolArg(m,"dark"),BoolArg(m,"integrated"),TextArg(m,"caption"),TextArg(m,"foreground"));return;
         case "windowCommand":WindowCommand(TextArg(m,"action"));return;
-        case "checkUpdates":if(LocalStore.TestMode)throw new InvalidOperationException("Updater disabled during tests.");string channel=TextArg(m,"channel");if(String.IsNullOrEmpty(channel))channel="stable";if(!new[]{"stable","beta","development"}.Contains(channel))throw new ArgumentException("Unknown update channel.");string updater=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"UpdateWindow.ps1");if(!File.Exists(updater))throw new IOException("Graphical updater missing. Repair the installation.");string ps=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System),@"WindowsPowerShell\v1.0\powershell.exe");Process.Start(new ProcessStartInfo(ps,"-NoProfile -STA -WindowStyle Hidden -ExecutionPolicy RemoteSigned -File \""+updater+"\" -Channel "+channel){UseShellExecute=true,WorkingDirectory=AppDomain.CurrentDomain.BaseDirectory});return;
+        case "checkUpdates":_ = CheckUpdatesAsync(TextArg(m,"channel"));return;
+        case "reviewUpdate":ReviewUpdate(TextArg(m,"channel"));return;
         case "ready":webReady=true;SendCatalogue();ScanInstalled();SignalWhenRendered();SendNotes();break;
         case "art":SendArtwork(id);return;
         case "refresh":RefreshCatalogue();break;
