@@ -1,5 +1,17 @@
 # Activity local-source releases
 
+## 7.0.0-beta.1
+
+**Settings → Software updates → Beta → Check for updates**
+
+This beta includes the Player from Preview 6, personal covers, the live queue editor, Studio, session timers and a mini player. It keeps the existing profile and native worker. Stable remains on 6.0.1.
+
+Activity 7 shows update results directly in Settings. Checking requires Git for Windows and access to this private repository. Older managed builds open the updater window directly. Building from source also requires Node.js with npm and the .NET 10 SDK. Review and confirm the build, then exit Activity fully when prompted to activate it. [Installation and recovery](https://github.com/BLACK-CAT13/activity/blob/88e93bcf2024c8e65184687c217307f1688414bb/LOCAL_UPDATES.md).
+
+Beta sequence **8** pins [`88e93bcf2024c8e65184687c217307f1688414bb`](https://github.com/BLACK-CAT13/activity/commit/88e93bcf2024c8e65184687c217307f1688414bb). [Windows verification](https://github.com/BLACK-CAT13/activity/actions/runs/50175041286) covered the matching source tree, the native worker, the packaged WebView2 update button and the private-feed format using a temporary Git repository. The app rechecks approval and branch history before installation. The manifest uses the existing unsigned policy. Clients configured to require signatures will reject it.
+
+## Earlier releases
+
 - 6.0.0 stable: owner reported modernization candidate working after native compilation, smoke tests and inventory fix. Exact target 3f46f2649c37a0ce194389d5243ee03ee5734a9c.
 - 6.1.0-beta.1: complete responsive monitoring/theme/window UI redesign. 8,221 deterministic visual checks passed; Windows-specific build, UI smoke and manual hardware/window acceptance pending. Exact target 3d8a0830e84dfecb570ed1f78a3178a9017c5553.
 
