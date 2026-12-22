@@ -1,4 +1,8 @@
-param([ValidateSet('stable','beta','development')][string]$Channel='stable')
+param(
+    [ValidateSet('stable','beta','development')][string]$Channel='stable',
+    [ValidatePattern('^\d+\.\d+\.\d+(-(beta|dev|preview)\.\d+)?$')][string]$RunningVersion,
+    [ValidatePattern('^[a-f0-9]{40}$')][string]$ExpectedCommit
+)
 $ErrorActionPreference='Stop'
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
@@ -82,9 +86,11 @@ $timer.Add_Tick({
 })
 $form.Add_Shown({
     try{
-        $args='-NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "'+$updater+'" -Channel '+$Channel+' -ProtocolDir "'+$dir+'"'
+        $arguments='-NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "'+$updater+'" -Channel '+$Channel+' -ProtocolDir "'+$dir+'"'
+        if ($RunningVersion) { $arguments+=' -RunningVersion '+$RunningVersion }
+        if ($ExpectedCommit) { $arguments+=' -ExpectedCommit '+$ExpectedCommit }
         $env:GIT_TERMINAL_PROMPT='0'
-        $script:proc=Start-Process -FilePath $ps -ArgumentList $args -WorkingDirectory $dir -WindowStyle Hidden -RedirectStandardOutput $stdout -RedirectStandardError $stderr -PassThru
+        $script:proc=Start-Process -FilePath $ps -ArgumentList $arguments -WorkingDirectory $dir -WindowStyle Hidden -RedirectStandardOutput $stdout -RedirectStandardError $stderr -PassThru
         $timer.Start()
     }catch{$script:done=$true;$title.Text='Could not start updater: '+$_.Exception.Message;$close.Enabled=$true}
 })
