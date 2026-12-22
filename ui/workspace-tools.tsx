@@ -264,7 +264,7 @@ function NotesPage({ game, state, onChange, onAction }) {
     [copyStatus, setCopyStatus] = useState('');
   const d = state.noteDraft,
     notes = state.notes || [],
-    filtered = filterNotes(notes, query, kind, status),
+    filtered = filterNotes(notes, query, kind, status).slice().sort((a,b)=>Number(state.pinned.includes(b.id))-Number(state.pinned.includes(a.id))),
     dirty = noteChanged(d, notes);
   R.useEffect(() => {
     setConfirm(null);
@@ -333,7 +333,7 @@ function NotesPage({ game, state, onChange, onAction }) {
             {filtered.map((n) => (
               <button key={n.id} className={'note-item ' + (d.id === n.id ? 'selected' : '')} onClick={() => choose({ ...n })}>
                 <span className="note-meta">
-                  {n.kind} · {n.resolved ? 'Resolved' : 'Open'}{' '}
+                  {state.pinned.includes(n.id)?'Pinned · ':''}{n.kind} · {n.resolved ? 'Resolved' : 'Open'}{' '}
                   {n.updatedUtc && ' · ' + new Date(n.updatedUtc).toLocaleDateString()}
                 </span>
                 <strong>{n.title || 'Untitled note'}</strong>
@@ -380,6 +380,7 @@ function NotesPage({ game, state, onChange, onAction }) {
         </section>
         <section className="panel note-editor">
           <div className="panel-heading">
+            {d.id&&<button className="text-button" onClick={()=>onChange({pinned:state.pinned.includes(d.id)?state.pinned.filter(i=>i!==d.id):[...state.pinned,d.id]})}>{state.pinned.includes(d.id)?'Unpin':'Pin'}</button>}
             <h2>{d.id ? 'Edit existing note' : 'New note'}</h2>
             <span className="small muted">
               {state.notePending

@@ -74,6 +74,7 @@ internal sealed partial class MainWindow {
             await browser.ExecuteScriptAsync("Array.from(document.querySelectorAll('button')).find(b=>b.getAttribute('aria-label')==='Settings').click()");
             await Task.Delay(350);
             if(await browser.ExecuteScriptAsync("document.body.innerText.includes('Check for updates')")!="true")throw new IOException("Update settings missing.");
+            if(await browser.ExecuteScriptAsync("document.body.innerText.includes('Developed by BLACK CAT')")!="true")throw new IOException("Developer credit missing in Settings.");
             string defaultChannel=BuildVersion.Contains("-beta.")?"beta":BuildVersion.Contains("-dev.")?"development":"stable";
             if(await browser.ExecuteScriptAsync("document.querySelector('[aria-label=\"Release channel\"]').value")!=window.wire.Serialize(defaultChannel))
                 throw new IOException("This build did not default to its own release channel.");
@@ -314,7 +315,27 @@ internal sealed partial class MainWindow {
             await browser.ExecuteScriptAsync("document.querySelector('[aria-label=\"Expand player\"]').click()");
             await Task.Delay(350);
             if(window.miniPlayer || window.Size!=originalSize || window.TopMost!=wasPinned || window.queue.Items.Count!=3)throw new IOException("Window or queue was not restored.");
-            result="PASS: Actual WebView2 beta update check against isolated Git, player, navigation, preview preset, cover save, dock, Player queue move and undo, selected start, unknown ID rejection, Studio, Theater, mini player, unpin/restore, insertion, redo, stale rejection, timeline, timed mix, atomic undo, duplicate rejection, rotation start/stop command and plan construction (no worker launched), profiles, consecutive distinct notes, editing and Save as new, plus existing dashboard/theme tests.";exit=0;
+            await browser.ExecuteScriptAsync("window.chrome.webview.postMessage({op:'planGames',ids:['103|c.exe','104|d.exe'],minutes:61,revision:"+window.queueRevision+"})");
+            await Task.Delay(240);
+            if(window.queue.Items.Count!=2||((GameRule)window.queue.Items[0]).Minutes!=31||((GameRule)window.queue.Items[1]).Minutes!=30||window.state.RandomDurations)throw new IOException("Smart rotation did not fit time.");
+            await browser.ExecuteScriptAsync("window.chrome.webview.postMessage({op:'planGames',ids:['103|c.exe','103|c.exe'],minutes:120,revision:"+window.queueRevision+"})");
+            await Task.Delay(180);
+            if(window.queue.Items.Count!=2||((GameRule)window.queue.Items[0]).Minutes!=31)throw new IOException("Duplicate smart rotation was accepted.");
+            window.StartRotation(true,planOnly:true);
+            window.rotation.Resume(DateTime.UtcNow,TimeSpan.FromSeconds(73));
+            window.offered=new Checkpoint{timed=true,remaining=73,key="103|c.exe",queueKey=window.QueueSignature(),policy="off"};
+            window.StopAll();window.RecoverRun(false);
+            if(!window.manualPaused||window.suspendedRule?.Id!="103"||window.suspendedRemaining.TotalSeconds!=73||window.session!=null)throw new IOException("Checkpoint recovery failed.");
+            window.StopAll();
+            var transferTest=new Snapshot{format="Activity-7-backup",preferences=new Preferences{Queue=window.queue.Items.Cast<GameRule>().ToList()},notes=NotesStore.Read(),library="{}"};
+            var restored=BackupJson().Deserialize<Snapshot>(BackupJson().Serialize(transferTest));
+            window.ValidateRestore(restored.preferences);NotesStore.CheckedJson(restored.notes);
+            if(restored.notes.Count!=3||restored.preferences.Queue.Count!=2)throw new IOException("Backup round trip lost data.");
+            bool invalidRefused=false;
+            restored.preferences.Queue[0].Path="unknown.exe";
+            try{window.ValidateRestore(restored.preferences);}catch(InvalidDataException){invalidRefused=true;}
+            if(!invalidRefused)throw new IOException("Backup accepted an unknown game rule.");
+            result="PASS: Settings credit, smart plan fitting, duplicate refusal, paused recovery, backup validation and unknown rule rejection. Actual WebView2 beta update check against isolated Git, player, navigation, preview preset, cover save, dock, Player queue move and undo, selected start, unknown ID rejection, Studio, Theater, mini player, unpin/restore, insertion, redo, stale rejection, timeline, timed mix, atomic undo, duplicate rejection, rotation start/stop command and plan construction (no worker launched), profiles, consecutive distinct notes, editing and Save as new, plus existing dashboard/theme tests.";exit=0;
         }catch(Exception ex){result="FAIL: "+ex.Message;}finally{window.Close();}};Application.Run(window);}File.WriteAllText(report,result+Environment.NewLine);return exit;}
     private void SendNotes(string message=null,string savedId=null){try{PostWeb(new{type="notes",notes=NotesStore.Read(),message,savedId});}catch(Exception ex){PostWeb(new{type="notesError",message=ex.Message});}}
     private void PostWeb(object msg){if(!webReady||closing||web==null||web.CoreWebView2==null)return;try{web.CoreWebView2.PostWebMessageAsJson(wire.Serialize(msg));}catch(Exception ex){LocalStore.Log("web-message-error",ex.Message);}}

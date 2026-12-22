@@ -2,7 +2,7 @@
 
 ## Check for a release
 
-Open **Settings → Software updates**, select **Stable** and click **Check for updates**. Activity 7.0.0 defaults to Stable on a fresh profile. If you previously chose Beta, switch to Stable to get 7.0.0. Activity remembers your choice. The HTML sample runs offline and cannot check or install updates.
+Open **Settings → Software updates**, select **Stable** and click **Check for updates**. Activity 7.0.1 defaults to Stable on a fresh profile. If you previously chose Beta, switch to Stable to get 7.0.0. Activity remembers your choice. The HTML sample runs offline and cannot check or install updates.
 
 - A check requires Git for Windows and access to the private repository through Git Credential Manager. An authentication or network failure appears in Settings. No tokens are stored by Activity.
 - A check runs without building, stopping playback or changing the active installation. It uses a temporary Git checkout. A portable copy can check directly. If there's a separate managed installation, launch **Activity (Local Updates)** to update it.
