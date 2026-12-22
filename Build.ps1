@@ -9,12 +9,16 @@ $source = $root
 $npm = Get-Command npm.cmd -ErrorAction SilentlyContinue
 if (-not $npm) { throw 'Node.js LTS (including npm) is required for the first build. Install from https://nodejs.org/ and reopen the terminal.' }
 Push-Location (Join-Path $root 'ui')
-try { & node.exe (Join-Path $root 'search_checks.cjs'); if ($LASTEXITCODE -ne 0) { throw 'Fuzzy search regression tests failed.' }; if (Test-Path -LiteralPath 'package-lock.json') { & npm.cmd ci --no-audit --no-fund } else { & npm.cmd install --no-audit --no-fund }; if ($LASTEXITCODE -ne 0) { throw 'Frontend dependency install failed.' }; & npm.cmd run build; if ($LASTEXITCODE -ne 0) { throw 'Frontend build failed.' } } finally { Pop-Location }
+try { & node.exe (Join-Path $root 'studio_checks.cjs'); if ($LASTEXITCODE -ne 0) { throw 'Session planning tests failed.' }; & node.exe (Join-Path $root 'workspace_checks.cjs'); if ($LASTEXITCODE -ne 0) { throw 'Workspace regression tests failed.' }; & node.exe (Join-Path $root 'visual_checks.cjs'); if ($LASTEXITCODE -ne 0) { throw 'Visual system regression tests failed.' }; & node.exe (Join-Path $root 'search_checks.cjs'); if ($LASTEXITCODE -ne 0) { throw 'Fuzzy search regression tests failed.' }; if (Test-Path -LiteralPath 'package-lock.json') { & npm.cmd ci --no-audit --no-fund } else { & npm.cmd install --no-audit --no-fund }; if ($LASTEXITCODE -ne 0) { throw 'Frontend dependency install failed.' }; & npm.cmd run build; if ($LASTEXITCODE -ne 0) { throw 'Frontend build failed.' } } finally { Pop-Location }
 $out = Join-Path $root 'release'
 New-Item -ItemType Directory -Path $out -Force | Out-Null
 $build = Join-Path $env:TEMP ('GAL-build-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $build | Out-Null
 try {
+    $feedTest=Join-Path $build 'update test'
+    $powershell=Join-Path $env:WINDIR 'System32\WindowsPowerShell\v1.0\powershell.exe'
+    & $powershell -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File (Join-Path $root 'TestUpdateCheck.ps1') -Sandbox $feedTest
+    if ($LASTEXITCODE -ne 0) { throw 'Isolated Git update checks failed.' }
     if (!(Get-Command dotnet.exe -ErrorAction SilentlyContinue)) { throw 'Install the .NET 10 SDK (x64) before building this modernization candidate.' }
     $sdks = & dotnet.exe --list-sdks
     if ($LASTEXITCODE -ne 0 -or !($sdks -match '^10\.')) { throw '.NET 10 SDK is required.' }
@@ -69,15 +73,19 @@ try {
     if ($p.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $report)) { throw 'Native self-test failed.' }
     $uiOut = Join-Path $out 'ui'
     New-Item -ItemType Directory -Path $uiOut -Force | Out-Null
-    foreach ($name in @('index.html','styles.css','bundle.js')) { Copy-Item (Join-Path (Join-Path $root 'ui') $name) -Destination $uiOut -Force }
+    foreach ($name in @('index.html','styles.css','studio.css','player.css','desk.css','player-room.css','summit.webp','sleeves.webp','sleeves2.webp','grotesk-latin.woff2','grotesk-latin-ext.woff2','Grotesk-LICENSE.txt','bundle.js','inter-latin.woff2','inter-latin-ext.woff2','Inter-LICENSE.txt')) { Copy-Item (Join-Path (Join-Path $root 'ui') $name) -Destination $uiOut -Force }
     Write-Host 'Testing actual WebView2 startup and native bridge (isolated settings, no game launch)...'
     $webReport = Join-Path $out 'web-smoke.txt'
     if (Test-Path -LiteralPath $webReport) { Remove-Item -LiteralPath $webReport }
-    $smoke = Start-Process -FilePath $final -ArgumentList ('--web-smoke "' + $webReport + '"') -PassThru
-    if (!$smoke.WaitForExit(60000)) { Stop-Process -Id $smoke.Id -Force; throw 'WebView2 smoke test timed out.' }
+    Copy-Item -LiteralPath (Join-Path $root 'LocalUpdate.ps1'),(Join-Path $root 'UpdateWindow.ps1'),(Join-Path $root 'ReleaseSecurity.ps1'),(Join-Path $root 'ReleaseInventory.ps1') -Destination $out -Force
+    $priorFeed=$env:ACTIVITY_SMOKE_FEED
+    try {
+        $env:ACTIVITY_SMOKE_FEED=Join-Path $feedTest 'remote'
+        $smoke = Start-Process -FilePath $final -ArgumentList ('--web-smoke "' + $webReport + '"') -PassThru
+    } finally { $env:ACTIVITY_SMOKE_FEED=$priorFeed }
+    if (!$smoke.WaitForExit(180000)) { Stop-Process -Id $smoke.Id -Force; throw 'WebView2 smoke test timed out.' }
     if (Test-Path -LiteralPath $webReport) { Get-Content -LiteralPath $webReport }
     if ($smoke.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $webReport)) { throw 'WebView2 smoke test failed; inspect release/web-smoke.txt and confirm runtime installation.' }
-    Copy-Item -LiteralPath (Join-Path $root 'LocalUpdate.ps1'),(Join-Path $root 'UpdateWindow.ps1'),(Join-Path $root 'ReleaseSecurity.ps1'),(Join-Path $root 'ReleaseInventory.ps1') -Destination $out -Force
     Get-FileHash -LiteralPath $final -Algorithm SHA256 | Format-List | Out-String | Set-Content -LiteralPath (Join-Path $out 'SHA256.txt')
     $inventory=Join-Path $out 'SHA256-FILES.json'
     if(Test-Path -LiteralPath $inventory){Remove-Item -LiteralPath $inventory -Force}

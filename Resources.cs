@@ -10,7 +10,7 @@ using System.Windows.Forms;
 internal sealed class ResourceSample {
     public double? cpu,ram,ramUsed,ramTotal,gpu,vram,vramUsed,vramTotal,gpuTemp,gpuPower,gpuFan,gpuClock,appMemory,appCpu;
     public string gpuName, gpuStatus, timestamp, sensorStatus;
-    public double? cpuTemp,gpuFanRpm; public CoreReading[] cores;
+    public double? cpuTemp,gpuFanRpm,cpuClock,cpuPower; public string cpuName; public int logicalProcessors=Environment.ProcessorCount; public CoreReading[] cores;
     public double? hostMemory,workerMemory,webMemory,hostCpu,workerCpu,webCpu;
 }
 internal sealed class ResourceReader {
@@ -48,8 +48,13 @@ internal sealed class ResourceReader {
     private const double MiB=1048576.0;
     private readonly HardwareSensors extended=new HardwareSensors();
     public void Close(){extended.Dispose();}
+    private static string ReadCpuName(){
+        try{return Convert.ToString(Microsoft.Win32.Registry.GetValue(@"HKEY_LOCAL_MACHINE\HARDWARE\DESCRIPTION\System\CentralProcessor\0","ProcessorNameString",""))?.Trim();}
+        catch{return null;}
+    }
+    private readonly string cpuModel=ReadCpuName();
     public ResourceSample Read(int host,int worker,int[] webIds,bool useExtended=false) {
-        var s=new ResourceSample{timestamp=DateTime.UtcNow.ToString("o"),gpuStatus="NVIDIA NVML unavailable"};
+        var s=new ResourceSample{timestamp=DateTime.UtcNow.ToString("o"),gpuStatus="NVIDIA NVML unavailable",cpuName=cpuModel};
         FT i,k,u;
         if(GetSystemTimes(out i,out k,out u)){ulong total=k.Value+u.Value,idle=i.Value;if(haveCpu&&total>prevTotal&&idle>=prevIdle)s.cpu=Math.Max(0,Math.Min(100,100.0*(1-(double)(idle-prevIdle)/(total-prevTotal))));prevIdle=idle;prevTotal=total;haveCpu=true;}
         var mem=new MEM{Length=(uint)Marshal.SizeOf(typeof(MEM))};

@@ -15,14 +15,14 @@ public sealed class ActivityRecord {
     public string Id {get;set;} public string Name {get;set;} public DateTime StartedUtc {get;set;}
     public DateTime? EndedUtc {get;set;} public string Result {get;set;}
 }
-public sealed class DurationProfile { public int Min=60,Max=180; public bool Enabled,Reroll; }
+public sealed class DurationProfile { public int Min=60,Max=180; public bool Enabled,Reroll; public bool? Repeat; public int? DefaultMinutes; }
 public sealed class Preferences {
     public List<GameRule> Queue = new List<GameRule>(); public List<string> Favorites = new List<string>();
     public Dictionary<string,string> Compatibility = new Dictionary<string,string>();
     public List<ActivityRecord> History = new List<ActivityRecord>();
     public Dictionary<string,List<GameRule>> Profiles = new Dictionary<string,List<GameRule>>();
     public Dictionary<string,DurationProfile> DurationProfiles = new Dictionary<string,DurationProfile>();
-    public int RandomMin=60, RandomMax=180; public int ResourceSeconds=1; public bool ExtendedSensors; public bool RandomDurations, RerollDurations;
+    public int RandomMin=60, RandomMax=180; public int ResourceSeconds=1; public bool ExtendedSensors=true; public bool RandomDurations, RerollDurations;
     public int DefaultMinutes = 120; public bool Repeat = true, Tray = true, Recover = true, PauseForGames = true, PauseWithoutDiscord = true;
     public string Theme = "Light", Accent = "Indigo"; public int Hue = -1, Tint = 40, TextScale = 100;
 }
@@ -67,13 +67,12 @@ internal static class LocalStore {
     public static bool HasArtwork(GameRule rule){return rule!=null&&ValidId(rule.Id)&&(ValidIcon(rule.Icon)||ValidId(rule.SteamId));}
     public static string ArtworkPath(GameRule rule) {
         if(!HasArtwork(rule))return null;string dir=Path.Combine(Root,"artwork");Directory.CreateDirectory(dir);
-        if(ValidIcon(rule.Icon)){string path=Path.Combine(dir,rule.Id+"-"+rule.Icon+".png");try{return FetchArtwork(path,"https://cdn.discordapp.com/app-icons/"+rule.Id+"/"+rule.Icon+".png?size=128");}catch(WebException){if(!ValidId(rule.SteamId))throw;}}
+        if(ValidIcon(rule.Icon)){string path=Path.Combine(dir,rule.Id+"-"+rule.Icon+".png");try{return FetchArtwork(path,"https://cdn.discordapp.com/app-icons/"+rule.Id+"/"+rule.Icon+".png?size=128");}catch(Exception ex) when(ex is System.Net.Http.HttpRequestException || ex is OperationCanceledException || ex is IOException){if(!ValidId(rule.SteamId))throw;Log("artwork-alternative",ex.Message);}}
         if(ValidId(rule.SteamId)){string path=Path.Combine(dir,"steam-"+rule.SteamId+".png");return FetchArtwork(path,"https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/"+rule.SteamId+"/header.jpg");}return null;
     }
     private static string FetchArtwork(string path,string url){
-        if(File.Exists(path))return path;ServicePointManager.SecurityProtocol=SecurityProtocolType.Tls12;var req=(HttpWebRequest)WebRequest.Create(url);req.AllowAutoRedirect=false;req.Timeout=8000;req.ReadWriteTimeout=8000;req.UserAgent="GameActivityLab/4.0";
-        using(var res=(HttpWebResponse)req.GetResponse())using(var input=res.GetResponseStream())using(var mem=new MemoryStream()){
-            if(res.StatusCode!=HttpStatusCode.OK)throw new WebException("Artwork HTTP "+(int)res.StatusCode);byte[] b=new byte[8192];int n;while((n=input.Read(b,0,b.Length))>0){if(mem.Length+n>1024*1024)throw new IOException("Artwork too large");mem.Write(b,0,n);}mem.Position=0;
+        if(File.Exists(path))return path;
+        using(var mem=new MemoryStream(CatalogueHttp.Read(url,1024*1024,8))){
             using(var img=Image.FromStream(mem,true,true)){if(img.Width>1024||img.Height>1024)throw new IOException("Artwork dimensions too large");string tmp=path+"."+Guid.NewGuid().ToString("N")+".tmp";try{img.Save(tmp,System.Drawing.Imaging.ImageFormat.Png);if(!File.Exists(path)){try{File.Move(tmp,path);}catch(IOException){if(!File.Exists(path))throw;}}}finally{if(File.Exists(tmp))File.Delete(tmp);}}
         }return path;
     }
@@ -92,7 +91,8 @@ internal static class ExtrasTests {
     private static void Require(bool ok,string name,List<string> report){if(!ok)throw new Exception("FAIL: "+name);report.Add("PASS: "+name);}
 }
 internal sealed partial class MainWindow {
-    private Preferences state=new Preferences(); private string lastSaved="",endReason="Stopped";
+    private Preferences state=new Preferences(); private string lastSaved="",endReason="Stopped",saveError="";
+    private long historyRevision; private double suspendedSoloSeconds;
     private readonly PictureBox artwork=new PictureBox(); private readonly Button favButton=new ModernButton(),compatButton=new ModernButton(),durationButton=new ModernButton();
     private readonly Label environment=new Label(),navEnvironment=new Label(),saveStatus=new Label(),historySummary=new Label();
     private readonly ListView historyList=new ListView(); private readonly Panel pageHost=new Panel();
@@ -127,16 +127,16 @@ internal sealed partial class MainWindow {
     private void ToggleFavorite(){var r=list.SelectedItem as GameRule;if(r==null)return;if(!state.Favorites.Remove(r.Id))state.Favorites.Add(r.Id);SaveState();Filter();}
     private void MarkCompatibility(){var r=list.SelectedItem as GameRule;if(r==null)return;var result=MessageBox.Show(this,"Did you independently observe this exact title in Discord?\nYes = Confirmed, No = Failed, Cancel = no change.","Manual compatibility check",MessageBoxButtons.YesNoCancel,MessageBoxIcon.Question);if(result==DialogResult.Cancel)return;state.Compatibility[RuleKey(r)]=result==DialogResult.Yes?"Confirmed":"Failed";SaveState();list.Invalidate();}
     private void SetDuration(){if(rotation!=null||queue.SelectedIndex<0)return;var r=(GameRule)queue.SelectedItem;using(var dialog=new Form{Text="Individual duration",Size=new Size(340,175),FormBorderStyle=FormBorderStyle.FixedDialog,StartPosition=FormStartPosition.CenterParent,MinimizeBox=false,MaximizeBox=false}){var input=new NumericUpDown{Minimum=0,Maximum=1440,Value=r.Minutes,Dock=DockStyle.Top};var msg=new Label{Text="Minutes (0 = use default)",Dock=DockStyle.Top,Height=28};var ok=new Button{Text="Save",DialogResult=DialogResult.OK,Dock=DockStyle.Bottom};dialog.Controls.Add(input);dialog.Controls.Add(msg);dialog.Controls.Add(ok);dialog.AcceptButton=ok;if(dialog.ShowDialog(this)==DialogResult.OK){r.Minutes=(int)input.Value;queue.Invalidate();SaveState();}}}
-    private void SaveState(){if(!initialized)return;try{state.Queue=queue.Items.Cast<GameRule>().Select(g=>g.Copy()).ToList();state.DefaultMinutes=(int)minutes.Value;state.Repeat=loopQueue.Checked;state.Tray=trayOnMinimize.Checked;string raw=LocalStore.Encode(state);if(raw==lastSaved)return;LocalStore.Save(raw);lastSaved=raw;saveStatus.Text="Saved locally at "+DateTime.Now.ToString("HH:mm:ss");}catch(Exception ex){saveStatus.Text="Settings save failed: "+ex.Message;LocalStore.Log("settings-save-error",ex.Message);}}
+    private void SaveState(bool throwOnError=false){if(!initialized)return;try{state.Queue=queue.Items.Cast<GameRule>().Select(g=>g.Copy()).ToList();state.DefaultMinutes=(int)minutes.Value;state.Repeat=loopQueue.Checked;state.Tray=trayOnMinimize.Checked;string raw=LocalStore.Encode(state);if(raw==lastSaved){saveError="";return;}LocalStore.Save(raw);lastSaved=raw;saveError="";saveStatus.Text="Saved locally at "+DateTime.Now.ToString("HH:mm:ss");}catch(Exception ex){saveError="Settings save failed: "+ex.Message;saveStatus.Text=saveError;LocalStore.Log("settings-save-error",ex.Message);if(throwOnError)throw;}}
     private async void UpdateSelectedArtwork(GameRule r){favButton.Enabled=compatButton.Enabled=r!=null;favButton.Text=r!=null&&state.Favorites.Contains(r.Id)?"Remove favorite":"Add favorite";if(r==null){pendingArtwork=null;artworkKey="";SetArtwork(null);return;}pendingArtwork=r;if(artworkBusy)return;artworkBusy=true;try{while(pendingArtwork!=null&&!closing){var item=pendingArtwork;pendingArtwork=null;string key=LocalStore.ArtworkKey(item);if(key==artworkKey)continue;artworkKey=key;SetArtwork(null);string path=null;try{path=await Task.Run(()=>LocalStore.ArtworkPath(item));}catch(Exception ex){LocalStore.Log("artwork-unavailable",ex.Message);}if(closing)break;var current=list.SelectedItem as GameRule;if(current!=null&&LocalStore.ArtworkKey(current)==LocalStore.ArtworkKey(item)&&path!=null){try{using(var img=Image.FromFile(path))SetArtwork(new Bitmap(img));}catch(Exception ex){LocalStore.Log("artwork-read-error",ex.Message);}}}}finally{artworkBusy=false;}}
     private void SetArtwork(Image img){var old=artwork.Image;artwork.Image=img;if(old!=null)old.Dispose();artwork.Invalidate();}
-    private WorkerSession Launch(GameRule r){var s=WorkerSession.Start(r);state.History.Insert(0,new ActivityRecord{Id=r.Id,Name=r.Name,StartedUtc=s.Started.ToUniversalTime(),Result="Worker running"});if(state.History.Count>5000)state.History.RemoveAt(state.History.Count-1);SaveState();LocalStore.Log("worker-start",r.Name);RefreshHistory();return s;}
-    private void RecordEnd(WorkerSession old,string reason){var record=state.History.FirstOrDefault(h=>h.Id==old.Rule.Id&&!h.EndedUtc.HasValue&&h.Result=="Worker running");if(record!=null){record.EndedUtc=DateTime.UtcNow;record.Result=reason;}LocalStore.Log("worker-end",old.Rule.Name+": "+reason);SaveState();RefreshHistory();}
+    private WorkerSession Launch(GameRule r){var s=WorkerSession.Start(r);historyRevision++;state.History.Insert(0,new ActivityRecord{Id=r.Id,Name=r.Name,StartedUtc=s.Started.ToUniversalTime(),Result="Worker running"});if(state.History.Count>5000)state.History.RemoveAt(state.History.Count-1);SaveState();LocalStore.Log("worker-start",r.Name);RefreshHistory();return s;}
+    private void RecordEnd(WorkerSession old,string reason){var record=state.History.FirstOrDefault(h=>h.Id==old.Rule.Id&&!h.EndedUtc.HasValue&&h.Result=="Worker running");if(record!=null){historyRevision++;record.EndedUtc=DateTime.UtcNow;record.Result=reason;}LocalStore.Log("worker-end",old.Rule.Name+": "+reason);SaveState();RefreshHistory();}
     private void RecoverWorker(){if(session==null)return;var rule=session.Rule;TimeSpan remaining=rotation==null?TimeSpan.Zero:rotation.DueUtc-DateTime.UtcNow;endReason="Unexpected exit";if(!StopSession()){CancelRotation("Recovery blocked by cleanup failure");recoveryAttempts=1;return;}if(!state.Recover||recoveryAttempts>=1){CancelRotation("Worker exited; recovery stopped");return;}recoveryAttempts++;try{session=Launch(rule);if(rotation!=null)rotation.Resume(DateTime.UtcNow,remaining>TimeSpan.Zero?remaining:TimeSpan.Zero);LocalStore.Log("recovery","Restarted worker once");}catch(Exception ex){CancelRotation("Recovery failed: "+ex.Message);LocalStore.Log("recovery-error",ex.Message);}}
     private void MonitorEnvironment(){DateTime now=DateTime.UtcNow;TimeSpan gap=now-lastTickUtc;lastTickUtc=now;if(gap>TimeSpan.FromSeconds(15)&&rotation!=null&&suspendedRule==null)rotation.Resume(now,rotation.DueUtc-(now-gap));
         if(now>=nextMonitorUtc&&!monitoring){nextMonitorUtc=now.AddSeconds(5);ScanEnvironment();}if(!monitorKnown||cleanupBlocked)return;
         string reason=state.PauseForGames&&realGame.Length>0?"Real game: "+realGame:state.PauseWithoutDiscord&&!discordPresent?"Discord closed":"";
-        if(reason.Length>0){resumeAfter=null;if(session!=null&&session.Running&&suspendedRule==null){var r=session.Rule;var remain=rotation==null?TimeSpan.Zero:rotation.DueUtc-now;endReason="Paused: "+reason;if(StopSession()){suspendedRule=r;suspendedRemaining=remain>TimeSpan.Zero?remain:TimeSpan.Zero;activityState.Text="WORKER PAUSED";activityTitle.Text=r.Name;activity.Text=reason;metrics.Text="Resumes when environment clears";stop.Enabled=true;start.Enabled=false;}}}
+        if(reason.Length>0){resumeAfter=null;if(session!=null&&session.Running&&suspendedRule==null){var r=session.Rule;var remain=rotation==null?TimeSpan.Zero:rotation.DueUtc-now;endReason="Paused: "+reason;var seconds=(now-session.Started.ToUniversalTime()).TotalSeconds;if(StopSession()){suspendedSoloSeconds=seconds;suspendedRule=r;suspendedRemaining=remain>TimeSpan.Zero?remain:TimeSpan.Zero;activityState.Text="WORKER PAUSED";activityTitle.Text=r.Name;activity.Text=reason;metrics.Text="Resumes when environment clears";stop.Enabled=true;start.Enabled=false;}}}
         else if(suspendedRule!=null&&!manualPaused){if(!resumeAfter.HasValue)resumeAfter=now.AddSeconds(5);if(now>=resumeAfter.Value){var r=suspendedRule;suspendedRule=null;resumeAfter=null;try{session=Launch(r);if(rotation!=null)rotation.Resume(now,suspendedRemaining);}catch(Exception ex){CancelRotation("Resume failed: "+ex.Message);LocalStore.Log("resume-error",ex.Message);}}}
     }
     private async void ScanEnvironment(){

@@ -27,15 +27,19 @@ internal sealed class HardwareSensors:IDisposable {
         }
         if(computer==null){sample.sensorStatus="Extended sensors unavailable: "+failure;return;}
         try{
-            var cores=new List<CoreReading>();
+            var cores=new List<CoreReading>();var cpuClocks=new List<double>();
             foreach(var h in computer.Hardware.Where(h=>h.HardwareType==HardwareType.Cpu)){
                 var values=Visit(h).ToArray();
+                if(String.IsNullOrEmpty(sample.cpuName))sample.cpuName=h.Name;
+                var clocks=values.Where(x=>x.SensorType==SensorType.Clock&&Valid(x)&&x.Name.IndexOf("Core #",StringComparison.OrdinalIgnoreCase)>=0).Select(x=>(double)x.Value.Value).ToArray();
+                cpuClocks.AddRange(clocks);
+                var watts=Get(values,SensorType.Power,"CPU Package","Package");if(watts.HasValue)sample.cpuPower=(sample.cpuPower??0)+watts.Value;
                 var temp=Get(values,SensorType.Temperature,"CPU Package","Core (Tctl/Tdie)","Core (Tdie)","CPU Die (average)");
                 if(temp.HasValue)sample.cpuTemp=sample.cpuTemp.HasValue?Math.Max(sample.cpuTemp.Value,temp.Value):temp;
                 foreach(var s in values.Where(x=>x.SensorType==SensorType.Load&&Valid(x)&&x.Name.IndexOf("Core #",StringComparison.OrdinalIgnoreCase)>=0))
                     cores.Add(new CoreReading{name=h.Name+" / "+s.Name,load=Math.Clamp((double)s.Value.Value,0,100)});
             }
-            sample.cores=cores.ToArray();
+            sample.cores=cores.ToArray();if(cpuClocks.Count>0)sample.cpuClock=cpuClocks.Average();
             var adapters=computer.Hardware.Where(h=>h.HardwareType==HardwareType.GpuAmd||h.HardwareType==HardwareType.GpuIntel||h.HardwareType==HardwareType.GpuNvidia).ToArray();
             // Never mix measurements from different adapters. Match NVML by unique name,
             // otherwise only use a non-NVML GPU when exactly one adapter is reported.

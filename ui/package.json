@@ -1,1 +1,17 @@
-{"name":"activity-ui","version":"6.0.0-preview.1","private":true,"scripts":{"build":"esbuild entry.tsx --bundle --minify --platform=browser --target=chrome120 --outfile=bundle.js --legal-comments=inline"},"dependencies":{"react":"19.2.0","react-dom":"19.2.0"},"devDependencies":{"esbuild":"0.25.12"}}
+{
+  "name": "activity-ui",
+  "version": "7.0.0",
+  "private": true,
+  "scripts": {
+    "build": "node fonts.cjs && esbuild entry.tsx --bundle --minify --platform=browser --target=chrome120 --outfile=bundle.js --legal-comments=inline"
+  },
+  "dependencies": {
+    "@fontsource-variable/inter": "5.3.2",
+    "@fontsource-variable/space-grotesk": "5.3.1",
+    "react": "19.2.0",
+    "react-dom": "19.2.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.12"
+  }
+}
