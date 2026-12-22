@@ -1,14 +1,22 @@
 # Activity releases
 
-## 7.0.0 · Stable
+## 7.0.1 · Stable
+
+[Activity 7.0.1 for Windows x64](https://github.com/BLACK-CAT13/activity/releases/tag/v7.0.1) groups game rules by title and adds custom search aliases, collections, smart rotations, compact timing controls, a live color editor, game health and session recaps. Interrupted rotations can be restored paused when the queue still matches. Settings now supports Windows JSON backup and restore. Custom cover files remain on the device.
+
+Open **Settings → Software updates → Stable → Check for updates** to upgrade. Stable sequence **10** pins [`a2ff03a4`](https://github.com/BLACK-CAT13/activity/commit/a2ff03a4428f0712e010724575b15b05c17d9a47). The [tested Windows package](https://github.com/BLACK-CAT13/activity/actions/runs/51150431467) requires the WebView2 runtime. This build is unsigned. See [setup and recovery](LOCAL_UPDATES.md).
+
+Developed by BLACK CAT
+
+## Previous releases
+
+### 7.0.0
 
 [Activity 7.0 for Windows x64](https://github.com/BLACK-CAT13/activity/releases/tag/v7.0.0) includes the Player, personal covers, live queue editing, session timers, Studio, Theater and Mini. The desktop version is 7.0.0. The native worker and application behavior match the 7.0.0-beta.1 build. Fresh profiles default to Stable, and existing profiles keep their selected channel.
 
 Choose **Settings → Software updates → Stable → Check for updates** to upgrade from 6.x or 7.0.0-beta.1. Stable sequence **9** pins [`b9be6764`](https://github.com/BLACK-CAT13/activity/commit/b9be67641c52a3ea4280710a01ca34fe8d7d1c55). The Beta feed still points to 7.0.0-beta.1. Switching channels does not downgrade an existing 7.0.0 installation.
 
 The [Windows build](https://github.com/BLACK-CAT13/activity/actions/runs/50999071164) runs the native and WebView2 tests and packages the self-contained desktop application. The portable package requires WebView2. For a source update, see [setup and recovery](LOCAL_UPDATES.md). This release uses the existing unsigned distribution policy. Clients configured to require signed manifests reject it.
-
-## Previous releases
 
 ### 7.0.0-beta.1
 
