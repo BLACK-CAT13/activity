@@ -60,7 +60,7 @@ function themeVars(t, dark) {
     panel = parse(dark ? (oled ? '#0b0b0e' : '#181a1e') : '#ffffff'),
     raised = parse(dark ? (oled ? '#16161b' : '#24262b') : '#f0f2f5');
   const tint = hsl(sh, dark ? 0.38 : 0.52, dark ? 0.2 : 0.8);
-  const canvas = mix(base, tint, ti * (oled ? 0.18 : 0.36)),
+  const canvas = oled ? base : mix(base, tint, ti * 0.36),
     surface = mix(panel, tint, ct * (oled ? 0.25 : 0.48)),
     soft = mix(raised, tint, ct * 0.45);
   const surfaces = [canvas, surface, soft];
@@ -100,7 +100,7 @@ function themeVars(t, dark) {
         t.resourcePalette === 'soft' ? 0.43 : 0.62,
         dark ? 0.69 : 0.39,
         surfaces,
-        3.5,
+        4.5,
       )),
   );
   return out;

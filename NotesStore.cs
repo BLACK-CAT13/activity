@@ -29,6 +29,13 @@ internal static class NotesStore {
         string raw=Json().Serialize(notes);if(System.Text.Encoding.UTF8.GetByteCount(raw)>4*1024*1024)throw new IOException("Notebook storage limit reached. Export or remove older notes.");LocalStore.SaveAt(FilePath,raw);return key;
     }
     internal static void Delete(string id){var notes=Read();if(notes.RemoveAll(n=>n.id==id)!=1)throw new ArgumentException("Note not found.");LocalStore.SaveAt(FilePath,Json().Serialize(notes));}
+    internal static string CheckedJson(List<ActivityNote> list){
+        if(list==null||list.Count>200||list.Any(n=>n==null||!Guid.TryParseExact(n.id,"N",out _)||n.title==null||n.body==null||n.title.Length>120||n.body.Length>10000||!new[]{"Note","Bug","Idea"}.Contains(n.kind))||list.Select(n=>n.id).Distinct().Count()!=list.Count)throw new InvalidDataException("Invalid notes in this backup.");
+        string raw=Json().Serialize(list);
+        if(System.Text.Encoding.UTF8.GetByteCount(raw)>4194304)throw new IOException("Notebook exceeds 4 MB.");
+        return raw;
+    }
+    internal static void Replace(string validated){LocalStore.SaveAt(FilePath,validated);}
     internal static void Test(List<string> report){
         if(!LocalStore.TestMode)throw new InvalidOperationException("Notes test requires isolated settings.");
         string id=Create("Fixture","Bug report","Bug",false),other=Create("Fixture","Second distinct note","Idea",false);var notes=Read();if(notes.Count!=2||id==other||notes.Single(n=>n.id==id).body!="Bug report")throw new Exception("Consecutive note creation overwrote a previous note.");

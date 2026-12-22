@@ -139,7 +139,7 @@ internal sealed partial class MainWindow {
             window.ApplyWindowTheme(true,false,"#15171c","#f2f4f7");
             if(window.FormBorderStyle!=FormBorderStyle.Sizable)throw new IOException("Native window frame fallback failed.");
             // Isolated UX tests use real bridge handlers and never launch workers.
-            await browser.ExecuteScriptAsync("Array.from(document.querySelectorAll('button')).find(b=>b.getAttribute('aria-label')==='Appearance')?.click()");
+            await browser.ExecuteScriptAsync("document.querySelector('[aria-label=\"Close appearance\"]').click()");
             await Task.Delay(100);
             await browser.ExecuteScriptAsync("document.querySelector('[aria-label=\"Session status\"]').click()");
             await Task.Delay(140);
@@ -167,10 +167,15 @@ internal sealed partial class MainWindow {
             await browser.ExecuteScriptAsync("window.chrome.webview.postMessage({op:'stop'})");
             await Task.Delay(180);
             if(window.rotation!=null)throw new IOException("Rotation stop command regression.");
+            await browser.ExecuteScriptAsync("document.querySelector('.rotation-side-head .arrange-btn[aria-pressed=false]').click()");
+            await Task.Delay(100);
             await browser.ExecuteScriptAsync("document.querySelector('[aria-label=\"Move Saved queues up\"]').click()");
             await Task.Delay(100);
             if(await browser.ExecuteScriptAsync("Array.from(document.querySelectorAll('[data-rotation-panel]')).map(e=>e.dataset.rotationPanel).join(',')==='preferences,profiles,random,help'")!="true")throw new IOException("Rotation panel reorder regression.");
             await browser.ExecuteScriptAsync("Array.from(document.querySelectorAll('button')).find(b=>b.textContent.trim()==='Reset order').click()");
+            await Task.Delay(100);
+            if(await browser.ExecuteScriptAsync("Array.from(document.querySelectorAll('[data-rotation-panel]')).map(e=>e.dataset.rotationPanel).join(',')==='preferences,random,profiles,help'")!="true")throw new IOException("Queue tools reset failed.");
+            await browser.ExecuteScriptAsync("document.querySelector('.rotation-side-head .arrange-btn[aria-pressed=true]').click()");
             await Task.Delay(100);
             await browser.ExecuteScriptAsync("(()=>{let e=document.querySelector('[aria-label=\"Profile name\"]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e,'UX fixture');e.dispatchEvent(new Event('input',{bubbles:true}));})()");
             await Task.Delay(100);
@@ -189,7 +194,7 @@ internal sealed partial class MainWindow {
             await browser.ExecuteScriptAsync("Array.from(document.querySelectorAll('.profile-confirm button')).find(b=>b.textContent.trim()==='Confirm').click()");
             await Task.Delay(250);
             if(window.queue.Items.Count!=2||!((GameRule)window.queue.Items[0]).DurationLocked)throw new IOException("Profile load did not restore saved titles and lock.");
-            await browser.ExecuteScriptAsync("Array.from(document.querySelectorAll('button')).find(b=>b.textContent.trim()==='Undo').click()");
+            await browser.ExecuteScriptAsync("document.querySelector('.queue-editor [aria-label=\"Undo\"]').click()");
             await Task.Delay(200);
             if(window.queue.Items.Count!=1||((GameRule)window.queue.Items[0]).Id!="103")throw new IOException("Undo after profile load failed.");
             await browser.ExecuteScriptAsync("document.querySelector('[aria-label=\"Notes\"]').click()");
@@ -228,6 +233,8 @@ internal sealed partial class MainWindow {
             await Task.Delay(220);
             await browser.ExecuteScriptAsync("document.querySelector('[aria-label=\"Appearance\"]').click()");
             await Task.Delay(150);
+            await browser.ExecuteScriptAsync("Array.from(document.querySelectorAll('.new-look .look-header button')).find(b=>b.textContent.trim()==='Player').click()");
+            await Task.Delay(100);
             await browser.ExecuteScriptAsync("Array.from(document.querySelectorAll('.look-buttons button')).find(b=>b.textContent.trim()==='Match preview').click()");
             await Task.Delay(180);
             if(await browser.ExecuteScriptAsync("(()=>{const sleeve=document.querySelector('.game-case[aria-current] .illustrated .sleeve');const dock=document.querySelector('.player-dock')?.getBoundingClientRect();return !!sleeve && sleeve.dataset.cover===document.querySelector('.room-wall .sleeve')?.dataset.cover && !!document.querySelector('.appearance-player [aria-pressed=true]') && dock.width>=Math.min(innerWidth*.73, innerHeight*1.49)})()")!="true")throw new IOException("Player cover, backdrop or dock mismatch.");
@@ -313,7 +320,7 @@ internal sealed partial class MainWindow {
     private void PostWeb(object msg){if(!webReady||closing||web==null||web.CoreWebView2==null)return;try{web.CoreWebView2.PostWebMessageAsJson(wire.Serialize(msg));}catch(Exception ex){LocalStore.Log("web-message-error",ex.Message);}}
     private string WebId(GameRule r){return r==null?null:RuleKey(r);}
     private GameRule WebRule(string id){return all.FirstOrDefault(g=>WebId(g)==id)??queue.Items.Cast<GameRule>().FirstOrDefault(g=>WebId(g)==id);}
-    private object WebGame(GameRule g){return new {id=WebId(g),appId=g.Id,name=g.Name,path=g.Path,aliases=g.Aliases,genre=Info(g).Genre,publisher=Info(g).Publisher,year=Info(g).Year,critic=Info(g).CriticScore,seller=Seller(g).Rank,installed=g.SteamId!=null&&installedSteam.Contains(g.SteamId),free=Info(g).Free,single=Info(g).Single,multi=Info(g).Multi,rank=Chart(g).Rank,trend=Chart(g).Previous>0?Chart(g).Previous-Chart(g).Rank:0,steamId=g.SteamId,status=Compatibility(g)};}
+    private object WebGame(GameRule g){return new {id=WebId(g),appId=g.Id,name=g.Name,path=g.Path,artSource=LocalStore.HasArtwork(g),safeRule=Catalogue.SafePath(g.Path)!=null,aliases=g.Aliases,genre=Info(g).Genre,publisher=Info(g).Publisher,year=Info(g).Year,critic=Info(g).CriticScore,seller=Seller(g).Rank,installed=g.SteamId!=null&&installedSteam.Contains(g.SteamId),free=Info(g).Free,single=Info(g).Single,multi=Info(g).Multi,rank=Chart(g).Rank,trend=Chart(g).Previous>0?Chart(g).Previous-Chart(g).Rank:0,steamId=g.SteamId,status=Compatibility(g)};}
     private IEnumerable<GameRule> WebRules(){return all.Concat(queue.Items.Cast<GameRule>()).Concat(session==null?new GameRule[0]:new[]{session.Rule}).Concat(suspendedRule==null?new GameRule[0]:new[]{suspendedRule}).GroupBy(WebId).Select(g=>g.First());}
     private void SendCatalogue(){if(!webReady)return;sentCatalogue=all;catalogueDirty=true;PostWeb(new {type="catalogue",games=WebRules().Select(WebGame).ToArray(),metadataStatus=discoveryStatus,chartUtc=Metadata.ChartUtc});}
     private static readonly string BuildVersion =
@@ -392,7 +399,10 @@ internal sealed partial class MainWindow {
         case "windowCommand":WindowCommand(TextArg(m,"action"));return;
         case "checkUpdates":_ = CheckUpdatesAsync(TextArg(m,"channel"));return;
         case "reviewUpdate":ReviewUpdate(TextArg(m,"channel"));return;
-        case "ready":webReady=true;SendCatalogue();ScanInstalled();SignalWhenRendered();SendNotes();break;
+        case "ready":webReady=true;SendCatalogue();ScanInstalled();SignalWhenRendered();SendNotes();OfferRun();break;
+        case "planGames":PlanGames(m);queueChanged=true;break;
+        case "checkpoint":RecoverRun(BoolArg(m,"discard"));break;
+        case "backup":case "restoreBackup":Transfer(op=="restoreBackup",TextArg(m,"library"));return;
         case "art":SendArtwork(id);return;
         case "refresh":RefreshCatalogue();break;
         case "metadata":RefreshDiscovery(false);break;
@@ -505,8 +515,8 @@ internal sealed partial class MainWindow {
         case "notesDelete":NotesStore.Delete(TextArg(m,"id"));SendNotes("Note deleted");return;
         case "setting":bool v=BoolArg(m,"value");switch(TextArg(m,"key")){case "tray":trayOnMinimize.Checked=v;break;case "real":state.PauseForGames=v;break;case "discord":state.PauseWithoutDiscord=v;break;case "recovery":state.Recover=v;break;default:throw new ArgumentException("Unsupported setting.");}break;
         default:throw new ArgumentException("Unknown command: "+op);}
-        if(queueChanged){queueRevision++;if(rotation==null)queueFinished=false;ApplyQueueEdit(oldDuration);SendCatalogueIfQueueChanged();}SaveState(profileResult!=null);UpdateSession();UpdateRotationUI();SendWebState();
+        if(queueChanged){queueRevision++;if(rotation==null)queueFinished=false;ApplyQueueEdit(oldDuration);SendCatalogueIfQueueChanged();}SaveState(profileResult!=null);UpdateSession();UpdateRotationUI();TrackRun(true);SendWebState();
         if(profileResult!=null)PostWeb(new{type="profileResult",message=profileResult});
-        if(op=="addMany" || op=="fitQueue" || op=="mix" || op=="insert")PostWeb(new{type="queueResult",op,persisted=String.IsNullOrEmpty(saveError)});
+        if(op=="planGames" || op=="addMany" || op=="fitQueue" || op=="mix" || op=="insert")PostWeb(new{type="queueResult",op,persisted=String.IsNullOrEmpty(saveError)});
     }catch(Exception ex){LocalStore.Log("bridge-error",ex.Message);PostWeb(new {type="error",message=ex.Message});SendWebState();}}
 }

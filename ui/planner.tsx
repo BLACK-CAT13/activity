@@ -359,22 +359,29 @@ export function Ribbon({ app }) {
     app.setState({ queueSearch: '' }, () => {
       const field = document.querySelectorAll('.queue-editor .minute-input')[i];
       if (field) {
+        if (field.disabled) {
+          const lock=field.closest('.duration-field')?.querySelector('.duration-lock');
+          if(lock){lock.focus();lock.scrollIntoView({block:'nearest'})}
+          return;
+        }
         field.focus({ preventScroll: true });
         field.select();
         field.scrollIntoView({ block: 'nearest' });
       }
     });
   };
+  const [fold,setCollapsed]=useState(null);
+  const collapsed=fold??(window.innerHeight<730||count<2);
   let offset = 0;
   return (
-    <section className="ribbon">
+    <section className={'ribbon'+(collapsed?' tape-shut':'')}>
       <div className="tape-top">
-        <span className="eyebrow">
-          <Icon name="waveform" size={16} /> Timeline
-        </span>
+        <button className="tape-toggle" aria-expanded={!collapsed} aria-label={collapsed?'Expand timeline':'Collapse timeline'} onClick={()=>setCollapsed(!collapsed)}>
+          <Icon name="waveform" size={16}/>Timeline<Icon name={collapsed?'down':'up'} size={15}/>
+        </button>
         <span>
           {count
-            ? span(total + (resize ? (resize.value - resize.start) * 60 : 0)) + ' · ' + count + ' games'
+            ? span(total + (resize ? (resize.value - resize.start) * 60 : 0)) + ' · ' + count + (count===1?' game':' games')
             : 'Start by adding a game'}
         </span>
         <div className="finder">
