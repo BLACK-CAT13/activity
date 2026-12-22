@@ -319,6 +319,12 @@ function Budget({ app, game }) {
   const [open, setOpen] = useState(false),
     [draft, setDraft] = useState('120');
   const [hover, setHover] = useState(null);
+  React.useEffect(()=>{
+    if(!open)return;
+    const close=e=>{if(e.key==='Escape'&&!e.defaultPrevented&&!document.querySelector('dialog[open]'))setOpen(false)};
+    document.addEventListener('keydown',close);
+    return ()=>document.removeEventListener('keydown',close);
+  },[open]);
   const plan = budgetPlan(s.queue, current, Number(draft));
   const items = open && plan.valid ? plan.entries : s.queue.slice(current + 1);
   const changedByRandom = !s.rotation && s.randomDurations;
@@ -347,8 +353,8 @@ function Budget({ app, game }) {
         </div>
         <Button
           icon="clock"
-          disabled={!plan.count}
-          title={plan.count ? 'Distribute minutes' : 'No unlocked upcoming games'}
+          disabled={!open && !plan.count}
+          title={open ? 'Close planner' : plan.count ? 'Distribute minutes' : 'No unlocked upcoming games'}
           aria-expanded={open}
           onClick={() => setOpen(!open)}
         >
@@ -405,7 +411,7 @@ function Budget({ app, game }) {
               </div>
               <span role="status">
                 {!plan.count
-                  ? 'Unlock at least one upcoming game.'
+                  ? (current + 1 >= s.queue.length ? 'No upcoming games.' : 'Unlock at least one upcoming game.')
                   : plan.valid
                     ? plan.count +
                       ' unlocked · ' +

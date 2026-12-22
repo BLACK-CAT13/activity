@@ -12,6 +12,8 @@ function Detail({ app, g }) {
     return () => dlg.close();
   }, []);
   const close = () => app.setState({ detailId: null });
+  const rules=useMemo(()=>app.games().filter(x=>(x.appId||x.id)===(g.appId||g.id)),[app.games(),g.id]);
+  const gameKey=g.appId||g.id;
   const inQueue = s.queue.findIndex((x) => app.appId(x.id) === (g.appId || g.id));
   const records = s.records.filter((x) => (x.appId || x.id) === (g.appId || g.id));
   const total = records.reduce((t, x) => t + (x.hours || 0) * 3600, 0);
@@ -83,6 +85,10 @@ function Detail({ app, g }) {
               </Button>
             )}
           </div>
+          {rules.length>1&&<label className="detail-option">Preferred game rule<select value={g.id} onChange={e=>app.setState({preferred:{...s.preferred,[gameKey]:e.target.value},detailId:e.target.value})}>{rules.map(x=><option value={x.id} key={x.id}>{x.path} · {x.status}</option>)}</select></label>}
+          <label className="detail-option">Search aliases<input maxLength={150} placeholder="Short names or abbreviations" value={s.aliases[gameKey]||''} onChange={e=>app.setState({aliases:{...s.aliases,[gameKey]:e.target.value}})}/></label>
+          <div className="new-actions"><Button icon="bookmark" onClick={()=>app.setState({tool:'collections'})}>Collect</Button>
+          <Button icon="notes" onClick={()=>{const dirty=require('./studio-model.js').noteChanged(s.noteDraft,s.notes);app.go('Notes');if(!dirty)app.setState({noteDraft:{...require('./workspace-model.js').emptyNote(),title:g.name.slice(0,120)}});else app.toast('Save your existing draft before starting another note.')}}>Game note</Button></div>
           <dl>
             <dt>Local time</dt>
             <dd>
@@ -150,7 +156,7 @@ const GameTile = React.memo(function GameTile({ app, g, selected, favorite, queu
         onClick={open}
         aria-label={'Details for ' + g.name}
       >
-        <Art id={g.id} />
+        <Art id={g.id} illustrated={g.artSource===false||!live} />
       </button>
       <label className="card-selection" title="Select game">
         <input type="checkbox" aria-label={'Select ' + g.name} checked={selected} onChange={() => app.selectGame(g.id)} />
@@ -216,7 +222,7 @@ function GameTiles({ app, items }) {
     selected = new Set(s.selected),
     fav = new Set(s.favorites);
   return (
-    <div className={s.view === 'Grid' ? 'game-grid' : 'game-list'}>
+    <div className={s.view === 'Grid' ? 'game-grid covers-'+s.librarySize : 'game-list'}>
       {items.map((g) => (
         <GameTile
           key={g.id}
@@ -231,7 +237,7 @@ function GameTiles({ app, items }) {
     </div>
   );
 }
-const filterFields = ['search', 'filter', 'gameType', 'genreFilter', 'yearFilter', 'hideFailed', 'hideQueued', 'sortOrder'];
+const filterFields = ['collection','search', 'filter', 'gameType', 'genreFilter', 'yearFilter', 'hideFailed', 'hideQueued', 'sortOrder'];
 function SavedViews({ app }) {
   const [name, setName] = useState('');
   const views = app.state.views;
@@ -248,7 +254,7 @@ function SavedViews({ app }) {
     <div className="saved-filters">
       {views.map((v) => (
         <span className="saved-filter" key={v.title}>
-          <button onClick={() => app.setState({ ...v.filters, pageIndex: 0, pageJump: '1', randomPreview: null })}>
+          <button onClick={() => app.setState({ collection:'',...v.filters, pageIndex: 0, pageJump: '1', randomPreview: null })}>
             <Icon name="bookmark" size={14} />
             {v.title}
           </button>
@@ -328,9 +334,9 @@ function History({ app }) {
       {app.header(
         'History',
         'Local worker sessions, grouped by start date.',
-        <Button icon="copy" disabled={!rows.length} onClick={() => setExported(!exported)}>
+        <div className="new-actions">{s.recap&&<Button onClick={()=>app.setState({tool:'recap'})}>Last recap</Button>}<Button icon="copy" disabled={!rows.length&&!exported} onClick={() => setExported(!exported)}>
           {exported ? 'Close export' : 'Export results'}
-        </Button>,
+        </Button></div>,
       )}
       <div className="history-filters">
         <div className="search-box">

@@ -262,7 +262,7 @@ internal sealed partial class MainWindow : Form
         Resize += delegate { SendWindowState(); if (WindowState == FormWindowState.Minimized && trayOnMinimize.Checked) { tray.Visible = true; Hide(); } };
         FormClosing += OnClosing;
         search.TextChanged += delegate { Filter(); }; list.SelectedIndexChanged += delegate { SelectionChanged(); };
-        timer.Interval = 1000; timer.Tick += delegate { Tick(); RefreshChartsIfDue(); if(web==null)RefreshOverview(); else SendWebState(true); }; if(!LocalStore.TestMode)timer.Start();
+        timer.Interval = 1000; timer.Tick += delegate { Tick(); TrackRun(); RefreshChartsIfDue(); if(web==null)RefreshOverview(); else SendWebState(true); }; if(!LocalStore.TestMode)timer.Start();
         PrepareModernPages(body, library, right, current, rotationBox); InitializeExtras(); Filter(); UpdateSession(); UpdateRotationUI(); RefreshOverview();
         Shown += delegate { if (LocalStore.TestMode) { if(Environment.GetEnvironmentVariable("GAL_WEB_SMOKE")=="1")OpenWebHost(); return; } OpenWebHost(); if (File.Exists(Cache)) LoadCache(); else RefreshCatalogue(); };
     }
@@ -581,7 +581,7 @@ internal sealed partial class MainWindow : Form
             report.Add("PASS selected start, jump cleanup, single-game and cycle timers, timed stop while paused");
         } finally { StopAll(); }
     }
-    private void OnClosing(object sender, FormClosingEventArgs e) { if (switching) { e.Cancel = true; return; } suspendedRule=null; CancelRotation("Rotation off."); closing = true; SaveState(); if (!StopSession() && e.CloseReason != CloseReason.WindowsShutDown) { closing = false; e.Cancel = true; return; } if(!resourceBusy)resourceReader.Close(); ShutdownExtras(); DisposeModern(); if(web!=null)web.Dispose(); timer.Stop(); timer.Dispose(); tray.Visible = false; tray.Dispose(); }
+    private void OnClosing(object sender, FormClosingEventArgs e) { if (switching) { e.Cancel = true; return; } suspendedRule=null; CancelRotation("Rotation off."); closing = true; SaveState(); if (!StopSession() && e.CloseReason != CloseReason.WindowsShutDown) { closing = false; e.Cancel = true; return; } if(checkpointWritten){try{File.Delete(CheckpointPath);}catch(Exception ex){LocalStore.Log("checkpoint-cleanup",ex.Message);}} if(!resourceBusy)resourceReader.Close(); ShutdownExtras(); DisposeModern(); if(web!=null)web.Dispose(); timer.Stop(); timer.Dispose(); tray.Visible = false; tray.Dispose(); }
 }
 internal static class Program
 {

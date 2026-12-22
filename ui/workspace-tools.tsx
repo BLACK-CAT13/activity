@@ -9,23 +9,27 @@ const labels = {
   profiles: 'Saved queues',
   help: 'Queue guidance',
 };
-function RotationSide({ order, onOrder, panels }) {
+function RotationSide({ order, onOrder, panels, savedCount }) {
+  const [arranging,setArranging]=useState(false);
   const drag = useRef(null),
     [over, setOver] = useState(null),
     ids = cleanOrder(order);
   return (
-    <aside className="rotation-side">
+    <aside className={'rotation-side queue-kit panel'+(arranging?' arranging':'')} aria-label="Queue tools">
       <div className="rotation-side-head">
-        <span>Queue tools</span>
-        <button className="text-button" onClick={() => onOrder(cleanOrder([]))}>
-          Reset order
-        </button>
+        <h2><Icon name="sliders" size={17}/>Queue tools</h2>
+        <div>
+          {arranging && <button className="arrange-btn" onClick={() => onOrder(cleanOrder([]))}>Reset order</button>}
+          <button className="arrange-btn" aria-pressed={arranging} onClick={()=>setArranging(!arranging)}>
+            <Icon name={arranging?'check':'grip'} size={16}/>{arranging?'Done':'Arrange'}
+          </button>
+        </div>
       </div>
       {ids.map((id, i) => (
         <section
           key={id}
           data-rotation-panel={id}
-          className={'panel rotation-tool ' + (over === id ? 'drop-target' : '')}
+          className={'rotation-tool ' + (over === id ? 'drop-target' : '')}
           onDragOver={(e) => {
             if (drag.current) {
               e.preventDefault();
@@ -44,9 +48,9 @@ function RotationSide({ order, onOrder, panels }) {
             setOver(null);
           }}
         >
-          <header className="rotation-tool-head">
-            <h2>{labels[id]}</h2>
-            <div className="rotation-tool-actions">
+          {(arranging || id==='random' || id==='profiles') && <header className="rotation-tool-head">
+            <h2>{labels[id]}{id==='profiles'&&!arranging&&<span className="queue-badge" aria-label={savedCount+' of 50 queues saved'}>{savedCount} / 50</span>}</h2>
+            {arranging && <div className="rotation-tool-actions">
               <button
                 className="icon-btn"
                 aria-label={'Move ' + labels[id] + ' up'}
@@ -80,9 +84,9 @@ function RotationSide({ order, onOrder, panels }) {
               >
                 ⋮⋮
               </span>
-            </div>
-          </header>
-          {panels[id]}
+            </div>}
+          </header>}
+          <div hidden={arranging}>{panels[id]}</div>
         </section>
       ))}
     </aside>
@@ -99,6 +103,9 @@ function SavedQueues({ state, onChange, onAction }) {
     confirm = state.profileConfirm;
   const choose = (value) => onChange({ profileChoice: value, profileConfirm: null, profileRename: false, profileName: '' });
   const request = (op, payload, label) => onChange({ profileConfirm: { op, payload, label } });
+  const count = n=>n+' '+(n===1?'game':'games');
+  const before = n=>details.find(v=>v.name===n)?.count;
+  const replacement = n=>'Update “'+n+'” from '+count(before(n)??0)+' to '+count(state.queue.length)+'? This replaces its games, times and preferences.';
   const submit = () => {
     if (!validName(name)) return;
     if (state.profileRename) {
@@ -107,24 +114,16 @@ function SavedQueues({ state, onChange, onAction }) {
       return;
     }
     if (duplicate)
-      request('saveProfile', { name: duplicate, overwrite: true }, 'Replace “' + duplicate + '” with the current queue?');
+      request('saveProfile', { name: duplicate, overwrite: true }, replacement(duplicate));
     else onAction('saveProfile', { name: name.trim(), overwrite: false });
   };
   return (
-    <div className="saved-queues">
-      <p className="section-copy">Save a reusable snapshot of your games, durations, locks and rotation preferences.</p>
-      {state.randomDraft && (
-        <p className="small muted">Save the random duration range first if you want to include your unsaved changes.</p>
-      )}
-      <div className="profile-summary">
-        <span>{names.length} / 50 saved</span>
-        <span>{state.queue.length} games in current queue</span>
-      </div>
+    <div className="saved-queues saved-slim">
+      <div className="new-queue-line">
       <label className="profile-field">
-        {state.profileRename ? 'Rename selected queue' : 'Save current queue'}
         <input
           aria-label="Profile name"
-          placeholder={state.profileRename ? 'New profile name' : 'e.g. Evening rotation'}
+          placeholder={state.profileRename ? 'New queue name' : 'Name this queue'}
           maxLength={60}
           value={name}
           disabled={pending}
@@ -132,7 +131,7 @@ function SavedQueues({ state, onChange, onAction }) {
           onKeyDown={(e) => {
             if (
               e.key === 'Enter' &&
-              !pending &&
+              !pending && !state.randomDraft &&
               validName(name) &&
               (state.profileRename || (state.queue.length && (names.length < 50 || duplicate)))
             )
@@ -144,7 +143,7 @@ function SavedQueues({ state, onChange, onAction }) {
         <button
           className="btn primary"
           disabled={
-            pending ||
+            pending || !!state.randomDraft ||
             !validName(name) ||
             (state.profileRename
               ? !!duplicate && duplicate !== selected
@@ -160,8 +159,9 @@ function SavedQueues({ state, onChange, onAction }) {
           </button>
         )}
       </div>
-      <label className="profile-field">
-        Saved profile
+      </div>
+      {state.randomDraft && <span className="small muted">Finish editing the time range before saving.</span>}
+      {names.length>0 && <label className="profile-field">
         <select aria-label="Saved profile" value={selected} disabled={pending} onChange={(e) => choose(e.target.value)}>
           <option value="">Choose a saved queue</option>
           {names.map((n) => (
@@ -170,31 +170,29 @@ function SavedQueues({ state, onChange, onAction }) {
             </option>
           ))}
         </select>
-      </label>
+      </label>}
       {info && (
         <div className="profile-preview">
-          <strong>{info.name}</strong>
           <span>
-            {info.count} games · {duration(info.minutes)} · {info.locked} locked
+            {count(info.count)} · {duration(info.minutes)} · {info.locked} locked
           </span>
           <span>
             {info.repeat == null ? 'Repeat not saved' : info.repeat ? 'Repeat on' : 'Repeat off'} ·{' '}
             {info.random == null ? 'Random settings not saved' : info.random ? 'Random on' : 'Random off'}
           </span>
           {info.titles?.length > 0 && (
-            <div className="profile-titles">
+            <details className="profile-titles"><summary>View games</summary>
               {info.titles.map((x, i) => (
                 <span key={i}>
                   {i + 1}. {x}
                 </span>
               ))}
               {info.count > info.titles.length && <span>+ {info.count - info.titles.length} more</span>}
-            </div>
+            </details>
           )}
         </div>
       )}
-      {!names.length && <p className="small muted">No saved queues yet. Save your current queue to create one.</p>}
-      <div className="profile-actions">
+      {(selected || state.rotation) && !confirm && !state.profileRename && <div className="profile-actions">
         <button
           className="btn"
           disabled={pending || !selected || state.rotation}
@@ -202,17 +200,18 @@ function SavedQueues({ state, onChange, onAction }) {
             request(
               'loadProfile',
               { name: selected },
-              'Load “' + selected + '” and replace the current queue? Undo restores the previous queue and preferences.',
+              'Load “' + selected + '” and replace '+count(state.queue.length)+' with '+count(info?.count??0)+'? Undo restores the previous queue.',
             )
           }
         >
           Load…
         </button>
+        {selected && <>
         <button
           className="btn"
-          disabled={pending || !selected || !state.queue.length}
+          disabled={pending || !!state.randomDraft || !selected || !state.queue.length}
           onClick={() =>
-            request('saveProfile', { name: selected, overwrite: true }, 'Update “' + selected + '” using the current queue?')
+            request('saveProfile', { name: selected, overwrite: true }, replacement(selected))
           }
         >
           Update…
@@ -232,14 +231,14 @@ function SavedQueues({ state, onChange, onAction }) {
           }
         >
           Delete…
-        </button>
-      </div>
+        </button></>}
+      </div>}
       {state.rotation && <p className="small muted">Stop the rotation before loading a saved queue.</p>}
       {confirm && (
         <div className="profile-confirm" role="group" aria-label="Confirm profile action">
           <p>{confirm.label}</p>
           <div className="profile-actions">
-            <button className="btn primary" disabled={pending} onClick={() => onAction(confirm.op, confirm.payload)}>
+            <button className="btn primary" disabled={pending || (confirm.op==='loadProfile'&&state.rotation) || (confirm.op==='saveProfile'&&!!state.randomDraft)} onClick={() => onAction(confirm.op, confirm.payload)}>
               Confirm
             </button>
             <button className="btn" disabled={pending} onClick={() => onChange({ profileConfirm: null })}>
@@ -265,7 +264,7 @@ function NotesPage({ game, state, onChange, onAction }) {
     [copyStatus, setCopyStatus] = useState('');
   const d = state.noteDraft,
     notes = state.notes || [],
-    filtered = filterNotes(notes, query, kind, status),
+    filtered = filterNotes(notes, query, kind, status).slice().sort((a,b)=>Number(state.pinned.includes(b.id))-Number(state.pinned.includes(a.id))),
     dirty = noteChanged(d, notes);
   R.useEffect(() => {
     setConfirm(null);
@@ -334,7 +333,7 @@ function NotesPage({ game, state, onChange, onAction }) {
             {filtered.map((n) => (
               <button key={n.id} className={'note-item ' + (d.id === n.id ? 'selected' : '')} onClick={() => choose({ ...n })}>
                 <span className="note-meta">
-                  {n.kind} · {n.resolved ? 'Resolved' : 'Open'}{' '}
+                  {state.pinned.includes(n.id)?'Pinned · ':''}{n.kind} · {n.resolved ? 'Resolved' : 'Open'}{' '}
                   {n.updatedUtc && ' · ' + new Date(n.updatedUtc).toLocaleDateString()}
                 </span>
                 <strong>{n.title || 'Untitled note'}</strong>
@@ -381,6 +380,7 @@ function NotesPage({ game, state, onChange, onAction }) {
         </section>
         <section className="panel note-editor">
           <div className="panel-heading">
+            {d.id&&<button className="text-button" onClick={()=>onChange({pinned:state.pinned.includes(d.id)?state.pinned.filter(i=>i!==d.id):[...state.pinned,d.id]})}>{state.pinned.includes(d.id)?'Unpin':'Pin'}</button>}
             <h2>{d.id ? 'Edit existing note' : 'New note'}</h2>
             <span className="small muted">
               {state.notePending

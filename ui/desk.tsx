@@ -833,6 +833,7 @@ export function Queue({ app, now, drag, begin, end, insert, picked, setPicked })
         <h2>
           Queue <span>{count}</span>
         </h2>
+        <Tool label="Smart rotation" icon="mix" onClick={()=>app.setState({tool:'smart'})}/>
         <Tool label="Undo queue change" icon="undo" disabled={!s.canUndo} onClick={() => post('undo')} />
         <Tool label="Redo queue change" icon="redo" disabled={!s.canRedo} onClick={() => post('redo')} />
         <Tool icon="focus" label="Open rotation editor" onClick={() => app.go('Rotation')} />

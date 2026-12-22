@@ -1,18 +1,28 @@
 # Activity 7.0
 
+Developed by BLACK CAT
+
 Activity manages local activity sessions and timed rotations on Windows x64. The desktop application uses React inside WebView2, a self-contained .NET 10 host, and the existing .NET Framework worker. Compatibility is recorded manually. Session time reflects local worker segments.
 
-## Update to 7.0.0
+## Update to 7.0.1
 
-In Activity, open **Settings → Software updates → Stable → Check for updates**. If you opted into Beta, switch to Stable to get 7.0.0. Managed 6.x builds open the updater in a separate window. Activity 7 displays update results in Settings. The check requires Git for Windows with private repository access. Building an update also requires Node.js with npm and the .NET 10 SDK. [Update, installation and recovery guide](LOCAL_UPDATES.md).
+In Activity, open **Settings → Software updates → Stable → Check for updates**. If you opted into Beta, switch to Stable to get 7.0.1. Managed 6.x builds open the updater in a separate window. Activity 7 displays update results in Settings. The check requires Git for Windows with private repository access. Building an update also requires Node.js with npm and the .NET 10 SDK. [Update, installation and recovery guide](LOCAL_UPDATES.md).
 
 ## Portable build
 
 1. Exit the existing instance, including the tray icon. Back up `%LOCALAPPDATA%\GameActivityLab` before upgrading. The desktop application uses your existing data directory.
-2. Download **Activity-7.0.0-Windows-x64.zip** and its SHA-256 checksum from [Activity 7.0](https://github.com/BLACK-CAT13/activity/releases/tag/v7.0.0). Check the ZIP with `Get-FileHash .\Activity-7.0.0-Windows-x64.zip -Algorithm SHA256`. Extract the whole ZIP to a fresh folder and launch `GameActivityLab.exe`. Keep all DLLs, the UI folder and other files together. The Evergreen WebView2 runtime is required.
+2. Download **Activity-7.0.1-Windows-x64.zip** and its SHA-256 checksum from [Activity 7.0](https://github.com/BLACK-CAT13/activity/releases/tag/v7.0.1). Check the ZIP with `Get-FileHash .\Activity-7.0.1-Windows-x64.zip -Algorithm SHA256`. Extract the whole ZIP to a fresh folder and launch `GameActivityLab.exe`. Keep all DLLs, the UI folder and other files together. The Evergreen WebView2 runtime is required.
 3. To build from source, use Git for Windows, the .NET 10 x64 SDK, .NET Framework 4.x compiler, Windows PowerShell, Node.js 24 with npm, WebView2 and network access. Run `BUILD_AND_RUN.cmd` from a writable checkout. Running `Build.ps1` alone builds and tests without launching a normal session.
 
 A new installation defaults to Stable. The app keeps any release channel you previously selected. No update installs automatically. The import scripts and original source manifest belong to the initial repository bootstrap. They are not part of setup.
+
+## New in 7.0.1
+
+- Library groups game rules by application. Open details to set a preferred rule, search aliases or a personal cover. Save a filtered view or build a collection from selected games.
+- Game health shows missing artwork sources, multiple rules, invalid catalogue paths and compatibility observations. It cannot confirm what other people see in Discord.
+- Smart rotation replaces the idle queue with 2–12 games. Set a time budget, genre, cooldown and priority. Quick mix still appends. You can undo both operations.
+- After an unexpected exit, a matching rotation can be restored paused. Recovery points save about every five seconds. Solo play resumes as a new segment. Review the latest session recap in History.
+- Under Settings, Library & backup exports a Windows JSON backup including preferences, saved notes, queues, favorites, collections and history. Stop playback and save open notes first. Restore requires matching game rules. Activity writes a safety copy to Documents before replacing data. Keep backups private. Custom cover files stay on the device.
 
 ## Player highlights
 

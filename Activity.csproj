@@ -13,13 +13,16 @@
     <SelfContained>true</SelfContained>
     <PublishTrimmed>false</PublishTrimmed>
     <PublishSingleFile>false</PublishSingleFile>
-    <Version>7.0.0</Version>
+    <Version>7.0.1</Version>
+    <Company>BLACK CAT</Company>
+    <Authors>BLACK CAT</Authors>
+    <Copyright>Developed by BLACK CAT</Copyright>
     <Product>Activity</Product>
     <DefineConstants>$(DefineConstants);ACTIVITY_MODERN</DefineConstants>
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="Launcher.cs;Extras.cs;Modern.cs;WebHost.cs;Upgrade.cs;Resources.cs;JsonCompat.cs;SqliteState.cs;HardwareSensors.cs;UpdateReadiness.cs;UpdateCheck.cs;WindowChrome.cs;NotesStore.cs;QueuePlanner.cs;CatalogueHttp.cs" />
+    <Compile Include="Launcher.cs;Extras.cs;Modern.cs;WebHost.cs;Upgrade.cs;Resources.cs;JsonCompat.cs;SqliteState.cs;HardwareSensors.cs;UpdateReadiness.cs;UpdateCheck.cs;WindowChrome.cs;NotesStore.cs;SessionTools.cs;QueuePlanner.cs;CatalogueHttp.cs" />
     <EmbeddedResource Include="$(WorkerPath)" LogicalName="GAL.Worker" />
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4370.26" />
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.16" />

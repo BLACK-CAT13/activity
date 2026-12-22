@@ -1,4 +1,5 @@
-ACTIVITY 7.0  |  WINDOWS X64
+ACTIVITY 7.0.1  |  WINDOWS X64
+Developed by BLACK CAT
 
 Read README.md for prerequisites, data location and the tested package workflow.
 Close other instances, including the system tray, before starting a desktop build.

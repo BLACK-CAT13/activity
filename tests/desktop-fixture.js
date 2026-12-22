@@ -95,7 +95,7 @@
       labels: days.map((_, i) => date(6 - i).toLocaleDateString('en', { weekday: 'short' })),
     },
     settings: { tray: true, real: true, recovery: true, discord: false },
-    appVersion: '7.0.0',
+    appVersion: '7.0.1',
     catalogueStatus: 'Sample catalogue',
     defaultMinutes: 60,
     metadataStatus: 'Illustrative store data',
