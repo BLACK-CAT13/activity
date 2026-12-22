@@ -1,0 +1,58 @@
+name: Publish Activity 7.0.1
+on:
+  push:
+    branches: ['publish/activity-7.0.1']
+permissions: {}
+jobs:
+  publish:
+    if: github.repository == 'BLACK-CAT13/activity' && github.event.created && !github.event.deleted
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Verify the exact Windows CI package and publish Activity 7.0
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE: 'a2ff03a4428f0712e010724575b15b05c17d9a47'
+          RUN_ID: '51150431467'
+          ARTIFACT: '17584234494'
+          OUTER: '5ed186a0dd30a725be45d9f89cdfbf924747e5b84f9224c1899590aff025718c'
+          INNER: '2bb04bdb20f46a3ebfe0fa5668738c1879bb8cf1b0066d48b244cdc8f18b9947'
+          CHECKSUM: 'cf887bca63bcd7223c109be8b4dde15ed550e72cb3778c615db476a4822cff42'
+        shell: bash
+        run: |
+          set -euo pipefail
+          api="repos/$GITHUB_REPOSITORY"
+          test "$(gh api "$api/actions/runs/$RUN_ID" --jq '[.conclusion,.event,.head_branch,.head_sha] | join(" ")')" = "success push main $SOURCE"
+          test "$(gh api "$api/actions/artifacts/$ARTIFACT" --jq '[.name,.workflow_run.id,.workflow_run.head_sha,.digest] | map(tostring) | join(" ")')" = "Activity-Windows-x64 $RUN_ID $SOURCE sha256:$OUTER"
+          test -z "$(gh api "$api/git/matching-refs/tags/v7.0.1" --jq '.[] | select(.ref=="refs/tags/v7.0.1") | .ref')"
+          gh api "$api/actions/artifacts/$ARTIFACT/zip" > action.zip
+          echo "$OUTER  action.zip" | sha256sum --check
+          unzip -p action.zip Activity-Windows-x64.zip > Activity-7.0.1-Windows-x64.zip
+          echo "$INNER  Activity-7.0.1-Windows-x64.zip" > Activity-7.0.1-Windows-x64.sha256
+          sha256sum --check Activity-7.0.1-Windows-x64.sha256
+          echo "$CHECKSUM  Activity-7.0.1-Windows-x64.sha256" | sha256sum --check
+          cat > release.md <<'NOTES'
+          ## Activity 7.0.1 for Windows
+
+          - Library now groups title variants, with preferred rules, custom search aliases, collections, cover sizing and better matches. Game health helps review duplicate rules, missing artwork and compatibility observations.
+          - Smart rotation fits 2–12 titles into your time budget and can avoid recently played games. Queue timing and saved profiles use more compact controls.
+          - Adjust accent and surface colors with live previews and independent card tint, including pure black OLED backgrounds.
+          - Recover a matching interrupted rotation paused, review session recaps, pin notes and export or restore personal data under Settings. Custom cover files stay on the device.
+
+          ## Install or upgrade
+
+          **Portable Windows x64** — Download `Activity-7.0.1-Windows-x64.zip` from Assets. Exit Activity, including the tray icon, and back up `%LOCALAPPDATA%\GameActivityLab`. Extract the entire ZIP to a new folder and launch `GameActivityLab.exe`. Keep the other files beside it. The Microsoft Edge WebView2 Runtime is required. The build is unsigned. A SHA-256 checksum is included as a separate asset.
+
+          **Managed installations** — Choose **Settings → Software updates → Stable → Check for updates**. If you selected Beta earlier, switch to Stable to get 7.0.1. The updater builds locally using Git for Windows, private repository access, Node.js with npm and the .NET 10 SDK.
+
+          [Windows build and tests](https://github.com/BLACK-CAT13/activity/actions/runs/51150431467) · [Update guide](https://github.com/BLACK-CAT13/activity/blob/a2ff03a4428f0712e010724575b15b05c17d9a47/LOCAL_UPDATES.md)
+
+          Developed by BLACK CAT
+          NOTES
+          test "$(gh api "$api/releases/latest" --jq .tag_name)" = "v7.0.0"
+          gh release create v7.0.1 --repo "$GITHUB_REPOSITORY" --target "$SOURCE" --title "Activity 7.0.1" --latest --notes-file release.md Activity-7.0.1-Windows-x64.zip Activity-7.0.1-Windows-x64.sha256
+          test "$(gh api "$api/git/ref/tags/v7.0.1" --jq .object.sha)" = "$SOURCE"
+          test "$(gh api "$api/releases/latest" --jq .tag_name)" = "v7.0.1"
