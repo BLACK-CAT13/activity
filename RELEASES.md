@@ -1,10 +1,20 @@
-# Activity local-source releases
+# Activity releases
 
-## 7.0.0-beta.1
+## 7.0.0 · Stable
+
+[Activity 7.0 for Windows x64](https://github.com/BLACK-CAT13/activity/releases/tag/v7.0.0) includes the Player, personal covers, live queue editing, session timers, Studio, Theater and Mini. The desktop version is 7.0.0. The native worker and application behavior match the 7.0.0-beta.1 build. Fresh profiles default to Stable, and existing profiles keep their selected channel.
+
+Choose **Settings → Software updates → Stable → Check for updates** to upgrade from 6.x or 7.0.0-beta.1. Stable sequence **9** pins [`b9be6764`](https://github.com/BLACK-CAT13/activity/commit/b9be67641c52a3ea4280710a01ca34fe8d7d1c55). The Beta feed still points to 7.0.0-beta.1. Switching channels does not downgrade an existing 7.0.0 installation.
+
+The [Windows build](https://github.com/BLACK-CAT13/activity/actions/runs/50999071164) runs the native and WebView2 tests and packages the self-contained desktop application. The portable package requires WebView2. For a source update, see [setup and recovery](LOCAL_UPDATES.md). This release uses the existing unsigned distribution policy. Clients configured to require signed manifests reject it.
+
+## Previous releases
+
+### 7.0.0-beta.1
 
 **Settings → Software updates → Beta → Check for updates**
 
-This beta includes the Player from Preview 6, personal covers, the live queue editor, Studio, session timers and a mini player. It keeps the existing profile and native worker. Stable remains on 6.0.1.
+This beta includes the Player from Preview 6, personal covers, the live queue editor, Studio, session timers and a mini player. It keeps the existing profile and native worker. At the time of this beta, Stable was 6.0.1.
 
 Activity 7 shows update results directly in Settings. Checking requires Git for Windows and access to this private repository. Older managed builds open the updater window directly. Building from source also requires Node.js with npm and the .NET 10 SDK. Review and confirm the build, then exit Activity fully when prompted to activate it. [Installation and recovery](https://github.com/BLACK-CAT13/activity/blob/88e93bcf2024c8e65184687c217307f1688414bb/LOCAL_UPDATES.md).
 
