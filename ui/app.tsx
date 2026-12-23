@@ -13,7 +13,7 @@ const { Rotation } = require('./rotation.tsx');
 const { cleanOrder, emptyNote } = require('./workspace-model.js');
 const Fragment = ({ children }) => children;
 const { Icon, Button, Art, live, post, artCache, artPending, artListeners } = require('./elements.tsx');
-const { SessionBar, SessionHero, Weekly, Minutes } = require('./sessions.tsx');
+const { SessionHero, Weekly, Minutes } = require('./sessions.tsx');
 import {Library,LibraryDetail} from './library';
 const { Detail, History, QuickPlay } = require('./collection.tsx');
 const { noteChanged, recoverNote, span, rotationTime } = require('./studio-model.js');
@@ -22,7 +22,7 @@ const { loadCovers } = require('./cover-store.tsx');
 const { CoverEditor } = require('./cover-editor.tsx');
 const { PlayRoom } = require('./player-room.tsx');
 const { Studio, MiniPlayer } = require('./desk.tsx');
-import { StudioHome, StudioHeader } from './studio-home';
+import { StudioHome, StudioHeader, CompactBar } from './studio-home';
 const { Mast, Home } = require('./console.tsx');
 const { QuickMix } = require('./planner.tsx');
 const draftKey = live ? 'activity-note-draft-v1' : 'activity-demo-draft-v1';
@@ -58,7 +58,7 @@ const types = ['Free to play', 'Single-player', 'Multiplayer', 'Installed (Steam
 
 const defaults = {
   mode: 'Dark',
-  ambient: true, shape: 'Square',
+  ambient: true, shape: 'Square', workspaceColors: false,
   hue: 196,
   artStyle: 'Game cover',
   playerCovers: 'Illustrated',
@@ -599,6 +599,7 @@ class App extends R.Component {
       theater: false,
       studio: page === 'Studio',
       studioLayout: false,
+      openNote:null,
       legacyDesk: false,
       playerSheet: null,
       board: false,
@@ -1280,7 +1281,7 @@ class App extends R.Component {
             <main
               key={s.page + (s.board ? '-board' : theater ? '-theater' : s.studio ? '-studio' : '')}
               data-page={s.page}
-              className={modern ? 'main '+(libraryPage ? 'libraryHost' : 'workscroll') : 'main'}
+              className={modern ? 'main '+(libraryPage ? 'libraryHost' : s.running&&!studioHome?'workscroll withbar':'workscroll') : 'main'}
               onScroll={(e) => e.currentTarget.closest('.shell').classList.toggle('passed', e.currentTarget.scrollTop > 22)}
             >
               <Region {...(modern && !libraryPage ? {className:'protoWorkspace page'+(studioHome ? 'Studio' : s.page)} : {})}>
@@ -1312,14 +1313,14 @@ class App extends R.Component {
               </Region>
               {modern&&s.detailId&&byId.has(s.detailId)&&<LibraryDetail key={s.detailId} app={this} game={game(s.detailId)}/>}
             </main>
-            <SessionBar app={this} game={game} />
+            <CompactBar app={this} />
           </div>
         </div>
         {!modern && s.detailId && byId.has(s.detailId) && <Detail app={this} g={game(s.detailId)} />}
         {s.coverId && byId.has(s.coverId) && (
           <CoverEditor key={s.coverId} app={this} game={game(s.coverId)} close={() => this.setState({ coverId: null })} />
         )}
-        {s.tool&&<Tools app={this}/>}
+        {s.tool && (modern ? <div className={'toolHost'+scope}><Tools app={this}/></div> : <Tools app={this}/>)}
         {s.mixOpen && <QuickMix app={this} />}
         {s.appearance && <Appearance scope={modern?scope:null} app={this} defaults={defaults} previousLook={previousLook} previewLook={previewLook}/>}
         {s.toast && (

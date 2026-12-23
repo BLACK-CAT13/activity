@@ -4,7 +4,7 @@ import {Art,live,post} from './elements';
 import {hasPrototypeArt} from './covers';
 import {rotationTime, clock, span} from './studio-model';
 import {timerStatus,pauseText} from './sessions';
-import {percent,secondary,validPercent} from './visual-system';
+import {percent,secondary} from './visual-system';
 import {libraryDefaults} from './library';
 
 const Cover=({g})=><Art id={g.id} illustrated={hasPrototypeArt(g)||g.artSource===false||!live}/>;
@@ -62,6 +62,32 @@ export function StudioHeader({app,draft}){
  </>;
 }
 
+function SessionControls({app,tiny=false}){
+ const s=app.state, rotation=s.rotation, waiting=s.paused&&!s.manualPaused&&live;
+ return <div className="flex homeTransport">
+     <B cls="primary" solid label={s.paused?'Resume':'Pause'} icon={s.paused?'Play':'Pause'} disabled={waiting||s.cleanupBlocked} onClick={()=>live?post('pause'):app.setState({paused:!s.paused})}>{!tiny&&(waiting?'Waiting':s.paused?'Resume':'Pause')}</B>
+     {rotation&&<B cls="secondary" icon="SkipForward" label="Next" disabled={s.paused||s.cleanupBlocked} onClick={app.next}/>}
+     <B cls="secondary" icon="Square" label="Stop" onClick={()=>live?post('stop'):app.setState({running:false,paused:false,rotation:false})}/>
+     <B cls="flat" icon="Timer" label="Session timer" aria-pressed={!!timerStatus(s)} onClick={()=>{app.go('Overview');app.setState({playerSheet:'timer'})}}/>
+   </div>;
+}
+
+export function CompactBar({app}){
+ const s=app.state;
+ if(!s.running||s.page==='Overview')return null;
+ const g=app.game(s.current),time=s.rotation?s.remaining:s.elapsed;
+ const progress=s.rotation&&s.duration?Math.max(0,Math.min(100,100*s.elapsed/s.duration)):0;
+ return <div className="floating dock" role="region" aria-label="Current session">
+  <button className="flex" title="Back to current activity" onClick={()=>app.go('Overview')}>
+   <span className="thumb"><Cover g={g}/></span>
+   <span className="two"><b>{g.name}</b><small>{s.paused?pauseText(s)+' · ':''}{textTime(time)} {s.rotation?'left':'elapsed'}</small></span>
+  </button>
+  <SessionControls app={app} tiny/>
+  {live&&<B icon="PictureInPicture2" cls="flat" label="Mini player" onClick={mini}/>}
+  <div className="track"><i style={{width:progress+'%'}}/></div>
+ </div>
+}
+
 function Hero({app}){
  const s=app.state, {current}=rotationTime(s), id=s.running?s.current:s.queue[0]?.id;
  if(!id)return <section className="panel heroempty"><div className="empty"><I n="ListPlus" s={30}/><h2>Build your first rotation</h2><p>Choose games in the Library or fit a selection to your available time.</p><div><B cls="primary" icon="Library" onClick={()=>goLibrary(app)}>Browse library</B><B cls="secondary" icon="Sparkles" onClick={()=>app.setState({tool:'smart'})}>Smart rotation</B></div></div></section>;
@@ -79,12 +105,7 @@ function Hero({app}){
    <div className="subtext">{[g.steamId?'Steam':g.publisher,g.genre].filter(Boolean).join(' · ')||'Local activity'}</div>
    <div className="progress"><div className="track"><i style={{width:(due?Math.min(100,elapsed*100/due):0)+'%'}}/></div>
    <div className="spread"><span>{textTime(elapsed)}</span><span>{waiting?pauseText(s):timerStatus(s)||(due?textTime(s.running?s.remaining:due)+' left':'Untimed')}</span></div></div>
-   <div className="flex mainplay">{s.running?<div className="flex homeTransport">
-     <B cls="primary" solid label={s.paused?'Resume':'Pause'} icon={s.paused?'Play':'Pause'} disabled={waiting||s.cleanupBlocked} onClick={()=>live?post('pause'):app.setState({paused:!s.paused})}>{waiting?'Waiting':s.paused?'Resume':'Pause'}</B>
-     {rotation&&<B cls="secondary" icon="SkipForward" label="Next" disabled={s.paused||s.cleanupBlocked} onClick={app.next}/>}
-     <B cls="secondary" icon="Square" label="Stop" onClick={()=>live?post('stop'):app.setState({running:false,paused:false,rotation:false})}/>
-     <B cls="flat" icon="Timer" label="Session timer" aria-pressed={!!timerStatus(s)} onClick={()=>{app.go('Overview');app.setState({playerSheet:'timer'})}}/>
-   </div>:<><B cls="primary start" icon="Play" solid disabled={s.startPending||s.queuePending||s.cleanupBlocked} onClick={()=>rotation?app.rotate():app.start(id)}>{rotation?'Start rotation':'Start solo'}</B>
+   <div className="flex mainplay">{s.running?<SessionControls app={app}/>:<><B cls="primary start" icon="Play" solid disabled={s.startPending||s.queuePending||s.cleanupBlocked} onClick={()=>rotation?app.rotate():app.start(id)}>{rotation?'Start rotation':'Start solo'}</B>
    <B cls="secondary" icon="ListVideo" onClick={()=>app.go('Rotation')}>Edit queue</B></>}</div>
   </div>
  </section>
@@ -192,10 +213,15 @@ export function StudioHome({app}){
  });
  const save=(widgets,layouts)=>{set({widgets,layouts});try{localStorage.setItem(layoutKey,JSON.stringify({widgets,layouts}))}catch{app.toast('Layout could not be saved. Check local storage.')}};
  return <>
- <div className="pageHeading"><div className="flex"><h1>Studio</h1><button className="demo" onClick={()=>app.go('Resources')}><I n="Gauge" s={14}/>{live&&!window.activityDemo?(s.running?s.paused?'Paused':'Playing':'Ready'):'Simulation'} · {s.resourceSeconds}s</button></div>
+ <div className="pageHeading"><div className="flex"><h1>Studio</h1><button className="demo" title="Resource sampling interval" onClick={()=>app.go('Resources')}><I n="Gauge" s={14}/>{live&&!window.activityDemo?(s.running?s.paused?'Paused':'Playing':'Ready'):'Simulation'} · {s.resourceSeconds}s</button></div>
  <div className="flex"><B cls="flat" label="Edit layout" icon="PanelsTopLeft" onClick={()=>app.setState({studioLayout:true})}><span className="hideSmall">Edit layout</span></B>
  <B cls="secondary" icon="Sparkles" onClick={()=>app.setState({tool:'smart'})}>Smart rotation</B></div></div>
- <div className="studioGrid"><div className="tower"><Hero app={app}/>{widgets.map(name=>name==='Resources'?<MonitorStrip key={name} app={app}/>:name==='Notes'?<div key={name} className="panel inset"><div className="spread notesHeading"><h2>Notes</h2><B cls="flat link" onClick={()=>app.go('Notes')}>View all</B></div>{s.notes.slice(0,3).map(n=><button className="jump" key={n.id} onClick={()=>app.go('Notes')}><I n="NotebookPen"/>{n.title||'Untitled'}</button>)}</div>:<Shelf key={name} name={name} app={app}/>)}</div>
+ <div className="studioGrid"><div className="tower"><Hero app={app}/>{widgets.map(name=>name==='Resources'?<MonitorStrip key={name} app={app}/>:name==='Notes'?<div key={name} className="panel inset"><div className="spread notesHeading"><h2>Notes</h2><B cls="flat link" onClick={()=>app.go('Notes')}>View all</B></div>{s.notes.slice(0,3).map(n=><button className="jump" key={n.id} onClick={()=>{
+ const dirty=require('./studio-model').noteChanged(s.noteDraft,s.notes);
+ app.go('Notes');
+ if(dirty)app.toast('Save your current draft before opening another note.');
+ else app.setState({openNote:n.id,noteDraft:{...n,linkedGame:s.noteLinks[n.id]||''}});
+}}><I n="NotebookPen"/>{n.title||'Untitled'}</button>)}</div>:<Shelf key={name} name={name} app={app}/>)}</div>
  <aside className="tower rightColumn"><PlayQueue app={app}/><Today app={app}/></aside></div>
  {s.studioLayout&&<Layout widgets={widgets} layouts={layouts} save={save} close={()=>app.setState({studioLayout:false})}/>}</>
 }

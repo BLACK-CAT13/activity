@@ -218,7 +218,7 @@ function NotesPage({ game, games, state, onChange, onAction }) {
   const [showExport,setShowExport]=useState(false),[copyStatus,setCopyStatus]=useState('');
   const [confirm,ask]=useState(null),[gameSearch,findGame]=useState('');
   const d=state.noteDraft,notes=state.notes,dirty=noteChanged(d,notes);
-  const [editing,edit]=useState(dirty);
+  const [editing,edit]=useState(dirty||!!state.openNote);
   const byId=R.useMemo(()=>new Map(games.map(g=>[g.id,g])),[games]);
   const options=R.useMemo(()=>games.filter(g=>g.name.toLowerCase().includes(gameSearch.trim().toLowerCase())).slice(0,60),[gameSearch,games]);
   const linked=id=>byId.get(state.noteLinks[id]);

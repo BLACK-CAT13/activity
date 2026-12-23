@@ -53,3 +53,12 @@
 @media(min-width:1140px){
  .prototype .window-chrome .mainnav{margin-left:clamp(36px,calc(100vw - 1100px),106px)}
 }
+.prototype.toolHost{position:absolute;inset:0;width:0;height:0}
+.prototype .discovery .disco-row>.art{position:relative;width:38px;height:38px;flex:none}
+.prototype .discovery .btn:not(.primary){background:var(--control);border:1px solid var(--line)}
+.prototype .discovery .health-tabs button{border:1px solid var(--line);padding:7px}
+.prototype .discovery .health-tabs button[aria-pressed=true]{background:var(--accentbg);color:var(--accent)}
+.prototype .stage:has(.library-pane .floating.bar)>.dock{display:none}
+.shell .studioFrame .workscroll.withbar{padding-bottom:92px}
+.prototype .dock .two small{max-width:165px}
+.prototype .dock>.flex .thumb{flex-shrink:0}

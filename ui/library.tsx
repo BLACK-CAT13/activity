@@ -312,7 +312,7 @@ export function LibraryDetail({app,game}){
    const dirty=require('./studio-model').noteChanged(s.noteDraft,s.notes);
    app.go('Notes');
    if(dirty)app.toast('Save your existing draft before starting another note.');
-   else app.setState({noteDraft:{...require('./workspace-model').emptyNote(),title:g.name.slice(0,120)}});
+   else app.setState({noteDraft:{...require('./workspace-model').emptyNote(),linkedGame:g.id,title:g.name.slice(0,120)}});
  };
  const toggle=()=>{
    if(queued<0)return app.add(g.id);

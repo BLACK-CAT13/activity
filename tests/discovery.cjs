@@ -16,7 +16,7 @@ try{
  await click('Select games');await click('Select page');await click('Collect');await p.getByLabel('Collection name').fill('Tonight');await click('Create');await click('Collections');await p.locator('.booklist .colrow button').filter({hasText:'Tonight'}).click();
  assert((await p.locator('.games .tile').count())>0);
  await click('Rotation');await photo('rot');await click('Smart rotation');await photo('smart');
- await p.getByLabel('Available minutes').fill('1');assert(await p.locator('.discovery .primary').isDisabled());await click('Cancel');
+ await p.getByLabel('Available minutes').fill('1');assert(await p.locator('.planner .primary').isDisabled());await click('Cancel');
  await click('Settings');await photo('settings');assert((await p.locator('.creator').innerText()).includes('Developed by BLACK CAT'));
  await p.getByLabel('Search settings').fill('backup');await photo('backup');await click('Export JSON');
  assert(await p.evaluate(()=>fixture.requests.some(r=>r.op==='backup'&&JSON.parse(r.library).groups[0].name==='Tonight')));

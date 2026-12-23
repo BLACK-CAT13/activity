@@ -90,7 +90,7 @@ function Detail({ app, g }) {
           {rules.length>1&&<label className="detail-option">Preferred game rule<select value={g.id} onChange={e=>app.setState({preferred:{...s.preferred,[gameKey]:e.target.value},detailId:e.target.value})}>{rules.map(x=><option value={x.id} key={x.id}>{x.path} · {x.status}</option>)}</select></label>}
           <label className="detail-option">Search aliases<input maxLength={150} placeholder="Short names or abbreviations" value={s.aliases[gameKey]||''} onChange={e=>app.setState({aliases:{...s.aliases,[gameKey]:e.target.value}})}/></label>
           <div className="new-actions"><Button icon="bookmark" onClick={()=>app.setState({tool:'collections'})}>Collect</Button>
-          <Button icon="notes" onClick={()=>{const dirty=require('./studio-model.js').noteChanged(s.noteDraft,s.notes);app.go('Notes');if(!dirty)app.setState({noteDraft:{...require('./workspace-model.js').emptyNote(),title:g.name.slice(0,120)}});else app.toast('Save your existing draft before starting another note.')}}>Game note</Button></div>
+          <Button icon="notes" onClick={()=>{const dirty=require('./studio-model.js').noteChanged(s.noteDraft,s.notes);app.go('Notes');if(!dirty)app.setState({noteDraft:{...require('./workspace-model.js').emptyNote(),linkedGame:g.id,title:g.name.slice(0,120)}});else app.toast('Save your existing draft before starting another note.')}}>Game note</Button></div>
           <dl>
             <dt>Local time</dt>
             <dd>

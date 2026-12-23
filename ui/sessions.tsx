@@ -57,26 +57,6 @@ function timerStatus(s) {
   if (s.stopPolicy === 'cycle') return 'Stops after this cycle';
   return '';
 }
-function SessionBar({ app, game }) {
-  const s = app.state;
-  if (!s.running || s.page === 'Overview') return null;
-  return (
-    <div className="session-bar">
-      <button className="session-return" onClick={() => app.go('Overview')} title="Back to current activity">
-        <Art id={s.current} />
-        <span>
-          <strong>{game(s.current).name}</strong>
-          <small>{s.paused ? pauseText(s) : timerStatus(s) || (s.rotation ? 'In rotation' : 'Solo session')}</small>
-        </span>
-      </button>
-      <b>
-        {clock(s.rotation ? s.remaining : s.elapsed)}
-        <small>{s.rotation ? ' left' : ' elapsed'}</small>
-      </b>
-      <Transport app={app} mini />
-    </div>
-  );
-}
 function SessionHero({ app, game }) {
   const s = app.state,
     { current, total } = rotationTime(s);
@@ -388,4 +368,4 @@ function Budget({ app, game, onClose }) {
     </div>
   );
 }
-module.exports = { timerStatus, Transport, pauseText, SessionHero, SessionBar, Weekly, Minutes, Budget };
+module.exports = { timerStatus, Transport, pauseText, SessionHero, Weekly, Minutes, Budget };

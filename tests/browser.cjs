@@ -49,7 +49,7 @@ const path = require('node:path'),
     await click('Start rotation');
     await waitFor(() => fixture.s.rotation);
     await click('Library');
-    check(await page.locator('.session-bar').isVisible(), 'persistent controls');
+    check(await page.locator('.floating.dock').isVisible(), 'persistent controls');
     await click('Pause');
     check((await state()).paused, 'pause');
     await click('Resume');
@@ -91,7 +91,6 @@ const path = require('node:path'),
     check(!(await state()).running, 'stop');
     await click('Save current');
     await field('Profile name', 'Night');
-    await page.locator('.noteTile').filter({hasText:'Changed'}).click();
     await click('Save as new');
     check(await page.getByRole('dialog',{name:'Night'}).isVisible(), 'select created profile');
     await click('Update…');
@@ -210,6 +209,7 @@ const path = require('node:path'),
           await click(name);
         } else if (name === 'Favorites') await page.locator('.shelves').getByRole('button',{name,exact:true}).click();
         else await page.locator('header').getByRole('button', { name, exact: true }).first().click();
+        if(name==='Notes'&&await page.locator('dialog.editor[open]').count())await page.keyboard.press('Escape');
         await page.evaluate(() => document.fonts.ready);
         const widths = await page.locator('.main').evaluate((el) => [el.clientWidth, el.scrollWidth]);
         check(widths[1] <= widths[0] + 2, name + ' overflow at ' + width + ' ' + widths.join('/'));
