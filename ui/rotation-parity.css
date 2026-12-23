@@ -1,0 +1,48 @@
+.prototype .pageRotation .timeline { height:auto; width:100%; align-items:stretch; }
+.prototype .pageRotation .timeline:hover { outline:1px solid var(--strong) }
+.prototype .pageRotation .timeline:active { transform:none }
+.prototype .pageRotation .entry .next-action { opacity:0; }
+.prototype .pageRotation .entry:is(:hover,:focus-within) .next-action { opacity:1; }
+.prototype .pageRotation .editor-toggle { font:inherit; letter-spacing:inherit }
+.prototype .pageRotation .editor-toggle svg { color:var(--muted); opacity:0 }
+.prototype .pageRotation .editor-toggle:is(:hover,:focus-visible) svg,
+.prototype .pageRotation .editor-toggle[aria-expanded=true] svg { opacity:1 }
+.prototype .pageRotation .queue-batch { padding:10px 0; border-bottom:1px solid var(--softline) }
+.prototype .pageRotation .queue-batch input[type=search] { flex:1 1 120px }
+.prototype .pageRotation .roll-options { flex-wrap:wrap }
+.prototype .pageRotation .int[aria-invalid=true] { border-color:var(--accent) }
+.prototype .pageRotation .queue-dialog .btn:not(.primary,.dim) { background:var(--control); border:1px solid var(--line) }
+.prototype .pageRotation .queue-dialog .plan-details { margin-top:0 }
+.prototype .pageRotation .queue-dialog .plan-preview { max-height:45vh }
+.prototype .pageRotation .queue-dialog .budget-options input { width:105px }
+.prototype .pageRotation .queue-dialog .filter { padding:6px 10px; border-radius:7px; background:var(--control) }
+.prototype .pageRotation .queue-dialog .filter.selected { color:var(--accent); background:var(--accentbg) }
+.prototype .pageRotation .queue-dialog button:not(:disabled):hover { filter:brightness(1.14) }
+@container (max-width:460px) {
+  .prototype .pageRotation .builder>.spread { flex-wrap:wrap }
+  .prototype .pageRotation .builder>.spread>.flex { margin-left:auto }
+}
+@media (max-width:740px) {
+  .prototype .pageRotation .pageHeading { flex-wrap:wrap }
+}
+/* The native shell's button minimum must not enlarge the two stacked arrows. */
+.prototype .pageRotation .entry .arrows .btn.icon { min-height:0; height:22px; min-width:0 }
+.prototype .pageRotation .entry .grip { flex:none; width:auto; }
+.prototype .pageRotation .entry .ename { min-width:0; overflow:hidden }
+.prototype .pageRotation .ribbon .clip-body {
+  display:flex; flex-direction:column; align-items:stretch; justify-content:flex-end;
+  flex:none; width:100%; height:clamp(94px,12.2vh,150px); gap:4px;
+  padding:12px 14px; isolation:isolate; position:relative; overflow:hidden;
+  color:white; text-align:left; border-radius:10px;
+}
+.prototype .pageRotation .ribbon .clip-body small { color:white }
+.prototype .pageRotation .ribbon .finder { background:none; padding:0; border:0; border-radius:0 }
+.prototype .pageRotation .ribbon .finder input { height:36px; border:1px solid var(--line); border-radius:22px }
+.prototype .pageRotation .ribbon .suggestions { display:grid; gap:5px; background:var(--surface) }
+.prototype .pageRotation .ribbon .suggestions button { justify-content:flex-start; gap:10px; padding:6px }
+.prototype .pageRotation .ribbon .suggestions .art { position:relative; width:35px; height:35px; border-radius:7px; flex:none }
+.prototype .pageRotation .queue-dialog.saved-queues { gap:0 }
+.prototype .pageRotation .queue-dialog.saved-queues footer .profile-actions { display:flex; flex:1; justify-content:flex-end; gap:8px; padding:0; margin:0; border:0; background:none }
+.prototype .pageRotation .queue-dialog.saved-queues footer .profile-actions>:first-child { margin-right:auto }
+.prototype .pageRotation .queue-dialog.saved-queues .profile-summary { margin-top:6px }
+.prototype .pageRotation .queue-dialog.saved-queues .minirow .thumb { height:40px; width:40px }

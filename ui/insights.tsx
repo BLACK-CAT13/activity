@@ -7,7 +7,7 @@ import { Icon } from './elements';
 export function CalendarStrip({ records, day, onDay, range }) {
   const now = new Date();
   const [weeks, setWeeks] = useState(0);
-  const count = range === 7 || range === 1 ? 7 : 14;
+  const count = range || 30;
   const totals = new Map();
   for (const r of records) {
     if (!Number.isFinite(r.hours)) continue;
@@ -19,64 +19,21 @@ export function CalendarStrip({ records, day, onDay, range }) {
     const key = dayKey(date);
     return { key, date, seconds: totals.get(key) || 0 };
   });
-  const max = Math.max(1, ...bins.map((b) => b.seconds));
   const format = (date) => date.toLocaleDateString('en', { day: 'numeric', month: 'short' });
   const previous = records.some((r) => r.start?.slice(0, 10) < bins[0].key);
-  return (
-    <section className="calendar-strip">
-      <div className="calendar-caption">
-        <Icon name="calendar" size={17} />
-        <strong>
-          {format(bins[0].date)} – {format(bins[count - 1].date)}
-        </strong>
-        <span>Session time by start date</span>
-        {day && (
-          <button className="text-button" onClick={() => onDay('')}>
-            Clear {day} <Icon name="close" size={14} />
-          </button>
-        )}
-        <button
-          className="icon-btn"
-          disabled={!previous}
-          aria-label="Earlier dates"
-          onClick={() => {
-            onDay('');
-            setWeeks(weeks + 1);
-          }}
-        >
-          <Icon name="left" size={16} />
-        </button>
-        <button
-          className="icon-btn"
-          disabled={!weeks}
-          aria-label="Later dates"
-          onClick={() => {
-            onDay('');
-            setWeeks(Math.max(0, weeks - 1));
-          }}
-        >
-          <Icon name="chevron" size={16} />
-        </button>
-      </div>
-      <div className="daily-bars">
-        {bins.map((b) => (
-          <button
-            key={b.key}
-            aria-pressed={day === b.key}
-            aria-label={'Sessions on ' + b.key}
-            title={format(b.date) + ' · ' + span(b.seconds)}
-            disabled={!b.seconds && day !== b.key}
-            onClick={() => onDay(day === b.key ? '' : b.key)}
-          >
-            <div style={{ height: Math.max(3, (100 * b.seconds) / max) + '%' }}>
-              <span>{span(b.seconds)}</span>
-            </div>
-            <small>{b.date.getDate()}</small>
-          </button>
-        ))}
-      </div>
-    </section>
-  );
+  return <>
+    <div className="spread"><b>Daily playtime</b><div className="flex">
+      {previous&&<button className="btn flat icon" aria-label="Earlier dates" onClick={()=>{onDay('');setWeeks(weeks+1)}}><Icon name="left" size={16}/></button>}
+      {day?<button className="btn flat link" onClick={()=>onDay('')} aria-label="Clear day"><Icon name="close" size={14}/>{day}</button>
+          :<small>{format(bins[0].date)} – {format(bins[count-1].date)}</small>}
+      {weeks>0&&<button className="btn flat icon" aria-label="Later dates" onClick={()=>{onDay('');setWeeks(weeks-1)}}><Icon name="chevron" size={16}/></button>}
+    </div></div>
+    <div className={'heat h'+(count===1?7:count)}>{bins.map(({date,key,seconds})=>
+      <button key={key} aria-label={'Sessions on '+key} title={format(date)+' · '+span(seconds)}
+        className={seconds>2240?'bright':''} aria-pressed={day===key}
+        style={{'--level':seconds?Math.min(100,24+seconds/76)+'%':'0%'}} onClick={()=>onDay(day===key?'':key)}>{date.getDate()}</button>
+    )}</div>
+  </>
 }
 const metrics = ['cpu', 'ram', 'gpu', 'vram'];
 const timestamp = (t) =>

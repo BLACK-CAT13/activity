@@ -1,12 +1,14 @@
 import React,{useRef,useEffect,useMemo,useState} from 'react';
 import {Button,Icon,Art,post,live} from './elements';
 import {span,noteChanged} from './studio-model';
+import {Modal,B} from './prototype';
+import {hasPrototypeArt} from './covers';
 import {emptyNote} from './workspace-model';
 const key=g=>g.appId||g.id;
 const whole=(n,lo,hi)=>Number.isInteger(+n)&&+n>=lo&&+n<=hi;
 export function pack(app,op){
- const {theme,views,groups,aliases,preferred,librarySize,pinned,sidebarMini}=app.state;
- const library=JSON.stringify({theme,views,groups,aliases,preferred,librarySize,pinned,sidebarMini});
+ const {theme,views,groups,aliases,preferred,librarySize,pinned,sidebarMini,noteLinks}=app.state;
+ const library=JSON.stringify({theme,views,groups,aliases,preferred,librarySize,pinned,sidebarMini,noteLinks});
  if(JSON.stringify(library).length>250000)return app.toast('Too many collection entries for backup. Reduce the number of entries.');
  post(op,{library});
 }
@@ -16,7 +18,7 @@ export function restoreLibrary(app,data){
  if(!clean(x.theme)||!Array.isArray(x.views)||!x.views.every(v=>words(v.title)&&clean(v.filters))||!Array.isArray(x.groups)||!x.groups.every(g=>words(g.name)&&strings(g.ids))||!strings(x.pinned)||![x.aliases,x.preferred].every(o=>plain(o)&&Object.values(o).every(words)))throw Error('Invalid library data');
  const allowed=['search','filter','gameType','genreFilter','yearFilter','hideFailed','hideQueued','sortOrder','collection','sourceScope'];
  const subset=(o,keys)=>Object.fromEntries(Object.entries(o).filter(([k])=>keys.includes(k)));
- app.setState({views:x.views.map(v=>({title:v.title,filters:subset(v.filters,allowed)})),groups:x.groups,aliases:x.aliases,preferred:x.preferred,pinned:x.pinned,sidebarMini:x.sidebarMini===true,
+ app.setState({views:x.views.map(v=>({title:v.title,filters:subset(v.filters,allowed)})),groups:x.groups,aliases:x.aliases,preferred:x.preferred,pinned:x.pinned,noteLinks:plain(x.noteLinks)&&Object.values(x.noteLinks).every(words)?x.noteLinks:{},sidebarMini:x.sidebarMini===true,
  librarySize:['Small','Medium','Large'].includes(x.librarySize)?x.librarySize:'Medium',theme:{...app.state.theme,...subset(x.theme,Object.keys(app.state.theme))},collection:'',noteDraft:emptyNote(),profileChoice:'',selected:[],checkpoint:null});
 }
 export function ActivityData({app}){
@@ -32,33 +34,48 @@ function Dialog({app,title,children,footer}){
  <header><h2>{title}</h2><button className="icon-btn" aria-label={'Close '+title} onClick={close}><Icon name="close"/></button></header>
  <section>{children}</section>{footer&&<footer>{footer}</footer>}</dialog>
 }
-function Pick({title,value,values,set}){return <label>{title}<select value={value} onChange={e=>set(e.target.value)}>{values.map(x=><option key={x}>{x}</option>)}</select></label>}
+function Pick({title,value,values,set}){return <label className="field">{title}<select value={value} onChange={e=>set(e.target.value)}>{values.map(x=><option key={x}>{x}</option>)}</select></label>}
 function Smart({app}){
- const s=app.state,[time,budget]=useState('90'),[count,n]=useState('3'),[from,source]=useState('All games'),[genre,choose]=useState('All genres'),[cool,cooldown]=useState('0'),[unit,units]=useState('Days'),[priority,order]=useState('Least played'),[seed,roll]=useState(0);
+ const s=app.state,[time,budget]=useState('90'),[count,n]=useState('3'),[from,source]=useState('All games'),[store,chooseStore]=useState('Any source'),[genre,choose]=useState('All genres'),[cool,cooldown]=useState('0'),[unit,units]=useState('Days'),[priority,order]=useState('Least played'),[seed,roll]=useState(0);
  const games=app.games();
  const pool=useMemo(()=>{
  const favorites=new Set(s.favorites),totals=new Map(),last=new Map(),cutoff=Date.now()-Number(cool)*(unit==='Hours'?1:24)*3600000;
  for(let r of s.records){const k=key(r);totals.set(k,(totals.get(k)||0)+(r.hours||0));last.set(k,Math.max(last.get(k)||0,Date.parse(r.ended||r.started||r.start.replace(' ','T'))||0))}
  const list=from==='Library results'?app.filtered():games;
- const rows=app.unique(list.filter(g=>g.status!=='Failed'&&g.safeRule!==false&&(from!=='Favorites'||favorites.has(g.id))&&(from!=='Installed'||g.installed)&&(genre==='All genres'||g.genre?.split(' · ').includes(genre))&&(!+cool||!last.has(key(g))||last.get(key(g))<cutoff)));
+ const group=s.groups.find(x=>'Collection · '+x.name===from);
+ const members=group&&new Set(group.ids);
+ const rows=app.unique(list.filter(g=>(!members||members.has(key(g)))&&(store==='Any source'||(store==='Steam')===!!g.steamId)&&g.status!=='Failed'&&g.safeRule!==false&&(from!=='Favorites'||favorites.has(g.id))&&(from!=='Installed'||g.installed)&&(genre==='All genres'||g.genre?.split(' · ').includes(genre))&&(!+cool||!last.has(key(g))||last.get(key(g))<cutoff)));
  for(let i=rows.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[rows[i],rows[j]]=[rows[j],rows[i]]}
  if(priority!=='Shuffle'){const map=priority==='Least played'?totals:last;rows.sort((a,b)=>(map.get(key(a))||0)-(map.get(key(b))||0))}
  return rows;
- },[from,genre,priority,cool,unit,seed,games,s.records,s.favorites]);
+ },[from,genre,priority,cool,unit,seed,games,s.records,s.favorites,store,s.groups]);
  const good=whole(count,2,Math.min(12,pool.length))&&whole(time,+count,1440*count)&&whole(cool,0,36500)&&cool!=='',rows=pool.slice(0,Math.min(12,+count));
  const apply=()=>{if(!good)return;if(live){app.setState({queuePending:true});post('planGames',{revision:s.queueRevision,minutes:+time,ids:rows.map(g=>g.id)})}else app.setState({tool:null,page:'Rotation',queue:rows.map((g,i)=>({id:g.id,minutes:Math.floor(+time/count)+(i<time%count?1:0)}))})};
- return <Dialog app={app} title="Smart rotation" footer={<><Button onClick={()=>app.setState({tool:null})}>Cancel</Button><Button kind="primary" disabled={!good||s.running||s.cleanupBlocked||s.queuePending} onClick={apply}>{s.queue.length?'Replace queue':'Use rotation'}</Button></>}>
- <div className="smart-fields"><label>Available minutes<input type="number" min="2" value={time} onChange={e=>budget(e.target.value)}/></label><label>Games<input type="number" min="2" max="12" value={count} onChange={e=>n(e.target.value)}/></label>
- <Pick title="Choose from" values={['All games','Favorites','Installed','Library results']} value={from} set={source}/>
- <Pick title="Priority" values={['Least played','Least recent','Shuffle']} value={priority} set={order}/>
- <Pick title="Genre" values={['All genres',...(app.genres||[])]} value={genre} set={choose}/>
- <Pick title="Cooldown unit" values={['Days','Hours']} value={unit} set={units}/>
- <label>Avoid last {unit.toLowerCase()}<input type="number" min="0" value={cool} onChange={e=>cooldown(e.target.value)}/></label>
- <Button icon="shuffle" onClick={()=>{order('Shuffle');roll(seed+1)}}>Shuffle picks</Button></div>
- <p>{pool.length.toLocaleString()} eligible · Failed rules excluded. {s.running?'Stop playback to apply this plan.':'Applying sets durations to Manual. Undo restores the previous queue.'}</p>
- {!good?<p role="alert">Choose 2–12 eligible games, a nonnegative cooldown and 1–1,440 whole minutes per game. Broaden your filters if needed.</p>:
- rows.map((g,i)=><div className="disco-row" key={g.id}><Art id={g.id} illustrated/><b>{g.name}</b><span>{Math.floor(+time/count)+(i<time%count?1:0)} min</span></div>)}
- </Dialog>
+ const close=()=>app.setState({tool:null});
+ return <Modal kind="planner" title="Smart rotation" close={close} foot={<>
+  <B cls="flat" onClick={close}>Cancel</B>
+  <B cls="primary" disabled={!good||s.running||s.cleanupBlocked||s.queuePending} onClick={apply}>{s.queue.length?'Replace queue':'Use rotation'}</B>
+ </>}>
+ <div className="duo">
+  <label className="field">Available minutes<input data-initial type="number" min="2" value={time} onChange={e=>budget(e.target.value)}/></label>
+  <label className="field">Games<input type="number" min="2" max="12" value={count} onChange={e=>n(e.target.value)}/></label>
+  <Pick title="Choose from" values={['All games','Favorites','Installed','Library results',...s.groups.map(g=>'Collection · '+g.name)]} value={from} set={source}/>
+  <Pick title="Priority" values={['Least played','Least recent','Shuffle']} value={priority} set={order}/>
+  <Pick title="Genre" values={['All genres',...(app.genres||[])]} value={genre} set={choose}/>
+  <Pick title="Source" values={['Any source','Steam','Other catalogue rules']} value={store} set={chooseStore}/>
+  <label className="field">Avoid last<input type="number" min="0" value={cool} onChange={e=>cooldown(e.target.value)}/></label>
+  <Pick title="Unit" values={['Days','Hours']} value={unit} set={units}/>
+ </div>
+ <div className="spread"><small>{pool.length.toLocaleString()} eligible · Failed games excluded</small>
+ <B cls="secondary" icon="Dices" onClick={()=>{order('Shuffle');roll(seed+1)}}>Shuffle picks</B></div>
+ {s.running&&<p className="warn">Stop playback before replacing the queue.</p>}
+ <hr/>
+ {!good?<p role="alert">Choose 2–12 eligible games, a nonnegative cooldown and 1–1,440 whole minutes per game. Broaden your filters if needed.</p>:<>
+ <div className="spread"><b>{rows.length} games</b><b>{span(+time*60)}</b></div>
+ {rows.map((g,i)=><div className="minirow" key={g.id}><span className="thumb"><Art id={g.id} illustrated={hasPrototypeArt(g)||!live}/></span><span>{g.name}</span>{span((Math.floor(+time/count)+(i<time%count?1:0))*60)}</div>)}
+ {s.randomDurations&&<p>Applying this plan sets random durations to Manual to preserve the total.</p>}
+ </>}
+ </Modal>
 }
 function Health({app}){
  const games=app.games(),[category,set]=useState('Failed detection'),[q,input]=useState(''),[limit,more]=useState(40);

@@ -1,3 +1,5 @@
+import {I} from './prototype';
+import {Heading,Choices,Drawer} from './tools-parity';
 import React, { useMemo, useState, useEffect, useRef } from 'react';
 import { CalendarStrip } from './insights';
 const { Button, Icon, Art, live, post } = require('./elements.tsx');
@@ -88,7 +90,7 @@ function Detail({ app, g }) {
           {rules.length>1&&<label className="detail-option">Preferred game rule<select value={g.id} onChange={e=>app.setState({preferred:{...s.preferred,[gameKey]:e.target.value},detailId:e.target.value})}>{rules.map(x=><option value={x.id} key={x.id}>{x.path} · {x.status}</option>)}</select></label>}
           <label className="detail-option">Search aliases<input maxLength={150} placeholder="Short names or abbreviations" value={s.aliases[gameKey]||''} onChange={e=>app.setState({aliases:{...s.aliases,[gameKey]:e.target.value}})}/></label>
           <div className="new-actions"><Button icon="bookmark" onClick={()=>app.setState({tool:'collections'})}>Collect</Button>
-          <Button icon="notes" onClick={()=>{const dirty=require('./studio-model.js').noteChanged(s.noteDraft,s.notes);app.go('Notes');if(!dirty)app.setState({noteDraft:{...require('./workspace-model.js').emptyNote(),title:g.name.slice(0,120)}});else app.toast('Save your existing draft before starting another note.')}}>Game note</Button></div>
+          <Button icon="notes" onClick={()=>{const dirty=require('./studio-model.js').noteChanged(s.noteDraft,s.notes);app.go('Notes');if(!dirty)app.setState({noteDraft:{...require('./workspace-model.js').emptyNote(),linkedGame:g.id,title:g.name.slice(0,120)}});else app.toast('Save your existing draft before starting another note.')}}>Game note</Button></div>
           <dl>
             <dt>Local time</dt>
             <dd>
@@ -142,101 +144,6 @@ function Detail({ app, g }) {
   );
 }
 
-const GameTile = React.memo(function GameTile({ app, g, selected, favorite, queued, busy }) {
-  const open = () => app.setState({ detailId: g.id });
-  return (
-    <article className={'game-card ' + (selected ? 'picked' : '')}>
-      <button
-        className="game-cover"
-        draggable={!queued}
-        onDragStart={(e) => {
-          e.dataTransfer.effectAllowed = 'copy';
-          e.dataTransfer.setData('application/x-activity-game', g.id);
-        }}
-        onClick={open}
-        aria-label={'Details for ' + g.name}
-      >
-        <Art id={g.id} illustrated={g.artSource===false||!live} />
-      </button>
-      <label className="card-selection" title="Select game">
-        <input type="checkbox" aria-label={'Select ' + g.name} checked={selected} onChange={() => app.selectGame(g.id)} />
-      </label>
-      <button
-        className={'icon-btn favorite ' + (favorite ? 'hearted' : '')}
-        title={favorite ? 'Remove favorite' : 'Add favorite'}
-        aria-pressed={favorite}
-        aria-label={'Toggle favorite ' + g.name}
-        onClick={() => app.fav(g.id)}
-      >
-        <Icon name="heart" size={18} />
-      </button>
-      <div className="game-card-body">
-        <div className="tile-copy">
-          <button className="tile-title" title={g.name} onClick={open}>
-            {g.name}
-          </button>
-          <span title={g.path}>
-            {[g.rank > 0 ? '#' + g.rank + (g.trend > 0 ? ' ↑ ' + g.trend : '') : '', g.genre || g.path, g.year || '']
-              .filter(Boolean)
-              .join(' · ')}
-          </span>
-        </div>
-        <div className="game-meta">
-          <button
-            disabled={!live}
-            className={'compat status-' + g.status}
-            title="Record observed compatibility"
-            aria-label={'Record compatibility for ' + g.name}
-            onClick={() => post('compat', { id: g.id })}
-          >
-            <i />
-            {g.status}
-          </button>
-          <div>
-            <button
-              className={'icon-btn ' + (queued ? 'queued' : '')}
-              title={queued ? 'Show queue' : 'Add to queue'}
-              aria-label={queued ? g.name + ' already queued' : 'Add ' + g.name + ' to queue'}
-              onClick={() => (queued ? app.go('Rotation') : app.add(g.id))}
-            >
-              <Icon name={queued ? 'check' : 'plus'} size={17} />
-            </button>
-            <button
-              className="icon-btn play-mini"
-              title={busy ? 'Stop the current session first' : 'Start local session'}
-              disabled={busy}
-              aria-label={(live ? 'Start ' : 'Preview ') + g.name}
-              onClick={() => app.start(g.id)}
-            >
-              <Icon name="play" size={15} />
-            </button>
-          </div>
-        </div>
-      </div>
-    </article>
-  );
-});
-function GameTiles({ app, items }) {
-  const s = app.state;
-  const queued = new Set(s.queue.map((x) => app.appId(x.id))),
-    selected = new Set(s.selected),
-    fav = new Set(s.favorites);
-  return (
-    <div className={s.view === 'Grid' ? 'game-grid covers-'+s.librarySize : 'game-list'}>
-      {items.map((g) => (
-        <GameTile
-          key={g.id}
-          app={app}
-          g={g}
-          queued={queued.has(g.appId || g.id)}
-          selected={selected.has(g.id)}
-          favorite={fav.has(g.id)}
-          busy={live && (s.running || s.cleanupBlocked)}
-        />
-      ))}
-    </div>
-  );
-}
 const filterFields = ['collection','search', 'filter', 'gameType', 'genreFilter', 'yearFilter', 'hideFailed', 'hideQueued', 'sortOrder'];
 function SavedViews({ app }) {
   const [name, setName] = useState('');
@@ -285,246 +192,68 @@ function SavedViews({ app }) {
   );
 }
 function History({ app }) {
-  const s = app.state,
-    records = s.records;
-  const [query, setQuery] = useState(''),
-    [outcome, setOutcome] = useState(''),
-    [range, setRange] = useState(0),
-    [page, setPage] = useState(0),
-    [exported, setExported] = useState(false);
+  const {records,recap} = app.state;
+  const [query,setQuery]=useState(''),[outcome,setOutcome]=useState(''),[range,setRange]=useState(30);
+  const [page,setPage]=useState(0),[day,setDay]=useState(''),[exported,setExported]=useState(false);
   const today = new Date().toDateString();
-  const [day, setDay] = useState('');
-  const all = useMemo(() => historyFor(records, query, range, outcome), [records, query, range, outcome, today]);
-  const model = useMemo(
-    () =>
-      day
-        ? historyFor(
-            all.rows.filter((r) => r.start.slice(0, 10) === day),
-            '',
-            0,
-            '',
-          )
-        : all,
-    [all, day],
-  );
-  const results = useMemo(() => [...new Set(records.map((r) => r.result).filter(Boolean))].sort(), [records]);
-  const { rows, top, seconds, complete } = model;
-  const pages = Math.max(1, Math.ceil(rows.length / 40)),
-    index = Math.min(page, pages - 1);
-  function reset() {
-    setQuery('');
-    setRange(0);
-    setOutcome('');
-    setDay('');
-    setPage(0);
-  }
-  const exportedText = useMemo(
-    () =>
-      exported
-        ? JSON.stringify(
-            rows.map((r) => ({ name: r.name, start: r.start, hours: r.hours, result: r.result })),
-            null,
-            2,
-          )
-        : '',
-    [exported, rows],
-  );
-  return (
-    <>
-      {app.header(
-        'History',
-        'Local worker sessions, grouped by start date.',
-        <div className="new-actions">{s.recap&&<Button onClick={()=>app.setState({tool:'recap'})}>Last recap</Button>}<Button icon="copy" disabled={!rows.length&&!exported} onClick={() => setExported(!exported)}>
-          {exported ? 'Close export' : 'Export results'}
-        </Button></div>,
-      )}
-      <div className="history-filters">
-        <div className="search-box">
-          <Icon name="search" />
-          <input
-            aria-label="Search history"
-            value={query}
-            placeholder="Search history"
-            onChange={(e) => {
-              setPage(0);
-              setDay('');
-              setQuery(e.target.value);
-            }}
-          />
-          {query && (
-            <button
-              className="icon-btn"
-              aria-label="Clear history search"
-              onClick={() => {
-                setPage(0);
-                setQuery('');
-              }}
-            >
-              <Icon name="close" size={15} />
-            </button>
-          )}
-        </div>
-        <select
-          aria-label="History range"
-          value={range}
-          onChange={(e) => {
-            setPage(0);
-            setDay('');
-            setRange(+e.target.value);
-          }}
-        >
-          <option value={0}>All time</option>
-          <option value={1}>Today</option>
-          <option value={7}>Last 7 days</option>
-          <option value={30}>Last 30 days</option>
-          <option value={90}>Last 90 days</option>
-        </select>
-        <select
-          aria-label="History outcome"
-          value={outcome}
-          onChange={(e) => {
-            setPage(0);
-            setDay('');
-            setOutcome(e.target.value);
-          }}
-        >
-          <option value="">All outcomes</option>
-          {results.map((r) => (
-            <option key={r}>{r}</option>
-          ))}
-        </select>
-        <Button onClick={reset}>Reset</Button>
-      </div>
-      {exported && (
-        <section className="panel export-panel">
-          <div className="panel-heading">
-            <h2>{rows.length} records · JSON</h2>
-            <Button
-              icon="copy"
-              onClick={async () => {
-                try {
-                  await navigator.clipboard.writeText(exportedText);
-                  app.toast('Copied selected history');
-                } catch {
-                  document.getElementById('export-json')?.select();
-                  app.toast('Text selected. Copy it from the text box.');
-                }
-              }}
-            >
-              Copy results
-            </Button>
-          </div>
-          <textarea
-            readOnly
-            aria-label="History JSON"
-            id="export-json"
-            value={exportedText}
-            onFocus={(e) => e.target.select()}
-          />
-        </section>
-      )}
-      <CalendarStrip
-        key={query + range + outcome}
-        records={all.rows}
-        day={day}
-        range={range}
-        onDay={(day) => {
-          setPage(0);
-          setDay(day);
-        }}
-      />
-      <div className="history-overview">
-        <section className="panel">
-          <h2>Completed sessions</h2>
-          <div className="week-totals">
-            <div>
-              <strong>{span(seconds)}</strong>
-              <span>Total time</span>
-            </div>
-            <div>
-              <strong>{complete}</strong>
-              <span>Sessions</span>
-            </div>
-            <div>
-              <strong>{complete ? span(seconds / complete) : '—'}</strong>
-              <span>Average</span>
-            </div>
-          </div>
-        </section>
-        <section className="panel top-titles">
-          <h2>Most time spent</h2>
-          {!top.length && <p className="muted">No completed sessions in this view.</p>}
-          {top.slice(0, 3).map((t) => (
-            <button
-              key={t.id}
-              title={'Filter by ' + t.name}
-              onClick={() => {
-                setDay('');
-                setQuery(t.name || '');
-                setPage(0);
-              }}
-            >
-              <span>{t.name}</span>
-              <div>
-                <i style={{ width: (100 * t.seconds) / Math.max(1, top[0].seconds) + '%' }} />
-              </div>
-              <b>{span(t.seconds)}</b>
-            </button>
-          ))}
-        </section>
-      </div>
-      <section className="panel records">
-        <div className="panel-heading">
-          <h2>Session records</h2>
-          <span className="small muted">{rows.length} results</span>
-        </div>
-        {!rows.length ? (
-          <div className="empty">
-            <Icon name="history" size={28} />
-            <strong>{records.length ? 'No matching sessions' : 'No sessions yet'}</strong>
-            <Button onClick={records.length ? reset : () => app.go('Library')}>
-              {records.length ? 'Clear filters' : 'Browse library'}
-            </Button>
-          </div>
-        ) : (
-          <div className="history-rows">
-            {rows.slice(index * 40, index * 40 + 40).map((r, i) => (
-              <div className="history-row" key={[index, i, r.id, r.start].join('-')}>
-                <Art id={r.id} />
-                <div>
-                  <strong>{r.name || 'Unknown game'}</strong>
-                  <span>{r.start}</span>
-                </div>
-                <b>{r.hours == null ? '—' : clock(r.hours * 3600)}</b>
-                <span>{r.result || 'Unknown outcome'}</span>
-                <button
-                  className="icon-btn"
-                  aria-label={'Inspect ' + r.name}
-                  title={app.known(r.id) ? 'View game details' : 'Game absent from catalogue'}
-                  disabled={!app.known(r.id)}
-                  onClick={() => app.setState({ detailId: r.id })}
-                >
-                  <Icon name="chevron" />
-                </button>
-              </div>
-            ))}
-          </div>
-        )}
-        {pages > 1 && (
-          <div className="pagination-bar">
-            <Button disabled={!index} onClick={() => setPage(index - 1)}>
-              Previous
-            </Button>
-            Page {index + 1} of {pages}
-            <Button disabled={index + 1 >= pages} onClick={() => setPage(index + 1)}>
-              Next page
-            </Button>
-          </div>
-        )}
-        <p className="footnote">Totals use completed local segments. Pausing and resuming creates separate records.</p>
-      </section>
-    </>
-  );
+  const all=useMemo(()=>historyFor(records,query,range,outcome),[records,query,range,outcome,today]);
+  const results=useMemo(()=>[...new Set(records.map(r=>r.result).filter(Boolean))].sort(),[records]);
+  const {rows,top,seconds,complete}=useMemo(()=>day?historyFor(all.rows.filter(r=>r.start?.slice(0,10)===day),'',0,''):all,[all,day]);
+  const pages=Math.max(1,Math.ceil(rows.length/40)),index=Math.min(page,pages-1);
+  const filter=(set,v)=>{set(v);setPage(0);setDay('')};
+  const reset=()=>{filter(setRange,30);setQuery('');setOutcome('')};
+  const data=useMemo(()=>exported?JSON.stringify(rows.map(({name,start,hours,result})=>({name,start,hours,result})),null,2):'',[exported,rows]);
+  const summary=[['Time played',clock(seconds)],['Sessions',complete],['Games',top.length],['Most played',top[0]?.name||'—']];
+  return <>
+    <Heading title="History">
+      <button className="btn flat" disabled={!recap} onClick={()=>app.setState({tool:'recap'})}><I n="ClipboardList"/>Last recap</button>
+      <button className="btn secondary" onClick={()=>setExported(true)}><I n="FileDown"/>Export</button>
+    </Heading>
+    <div className="htools flex wrap">
+      <input type="search" aria-label="Search history" placeholder="Search history" value={query} onChange={e=>filter(setQuery,e.target.value)}/>
+      <select aria-label="History range" value={range===0||range===1?range:'range'} onChange={e=>filter(setRange,e.target.value==='range'?30:+e.target.value)}>
+        <option value="range">All sessions</option><option value={1}>Today</option><option value={0}>All time</option>
+      </select>
+      <select aria-label="History outcome" value={outcome} onChange={e=>filter(setOutcome,e.target.value)}>
+        <option value="">All outcomes</option>{results.map(r=><option key={r}>{r}</option>)}
+      </select>
+      <Choices all={['7 days','30 days','90 days']} label="Session period" value={range+' days'} set={v=>filter(setRange,parseInt(v))}/>
+    </div>
+    <section className="panel inset hist">
+      <div className="summaryGrid">{summary.map(([title,value])=><div className="two" key={title}><small>{title}</small><b title={String(value)}>{value}</b></div>)}</div>
+      <CalendarStrip key={JSON.stringify([query,range,outcome])} records={all.rows} day={day} range={range} onDay={v=>{setPage(0);setDay(v)}}/>
+    </section>
+    <div className="spread striphead"><h2>Session log <small>{rows.length}</small></h2><small>Local time</small></div>
+    {rows.length?<div className="panel table">{rows.slice(index*40,index*40+40).map((r,i)=>
+      <button key={[index,i,r.id,r.start].join('-')} className="logrow" aria-label={'Inspect '+r.name}
+        title={app.known(r.id)?'View game details':'Game absent from catalogue'} aria-disabled={!app.known(r.id)}
+        onClick={()=>app.known(r.id)&&app.setState({detailId:r.id})}>
+        <span className="thumb"><Art id={r.id}/></span>
+        <span className="two"><b>{r.name||'Unknown game'}</b><small>{r.hours==null?'End not recorded':'Local session'}</small></span>
+        <small>{r.start}</small><span className={r.result==='Completed'?'green':''}>{r.result||'Unknown outcome'}</span>
+        <b>{r.hours==null?'—':clock(r.hours*3600)}</b><I n="ChevronRight" s={14}/>
+      </button>)}</div>:<div className="empty"><I n="History" s={30}/><h2>{records.length?'No matching sessions':'No sessions yet'}</h2>
+        <button className="btn secondary" onClick={records.length?reset:()=>app.go('Library')}>{records.length?'Clear filters':'Browse library'}</button>
+    </div>}
+    {pages>1&&<div className="pagination-bar">
+      <Button disabled={!index} onClick={()=>setPage(index-1)}>Previous</Button>Page {index+1} of {pages}
+      <Button disabled={index+1>=pages} onClick={()=>setPage(index+1)}>Next page</Button>
+    </div>}
+    {!!rows.length&&<details className="help historyTotals"><summary>Session details and top games</summary>
+      <p>Totals use completed local segments. Pausing and resuming creates separate records. Average duration {complete?span(seconds/complete):'—'}.</p>
+      {top.slice(0,3).map(t=><button className="btn flat" key={t.id} onClick={()=>filter(setQuery,t.name||'')}>{t.name} · {span(t.seconds)}</button>)}
+      <button className="btn secondary" onClick={reset}>Reset filters</button>
+    </details>}
+    {exported&&<Drawer kind="center export" title="Export history" close={()=>setExported(false)}
+      footer={<><button className="btn flat" onClick={()=>setExported(false)}>Close</button>
+        <button className="btn secondary" disabled={!rows.length} onClick={async()=>{
+          try{await navigator.clipboard.writeText(data);app.toast('Copied selected history');setExported(false)}
+          catch{document.getElementById('export-json')?.select();app.toast('Text selected. Copy it from the text box.')}
+        }}>Copy JSON</button></>}>
+      <p>{rows.length} records match your filters. Start times are local.</p>
+      <textarea readOnly aria-label="History JSON" id="export-json" rows={10} value={data} onFocus={e=>e.target.select()}/>
+    </Drawer>}
+  </>
 }
 function QuickPlay({ app, game }) {
   const s = app.state;
@@ -579,4 +308,4 @@ function QuickPlay({ app, game }) {
     </section>
   );
 }
-module.exports = { Detail, GameTiles, History, SavedViews, QuickPlay };
+module.exports = { Detail, History, SavedViews, QuickPlay };

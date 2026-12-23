@@ -2,7 +2,6 @@ import React, { useMemo, useRef, useEffect, useState } from 'react';
 import { Art, Icon, Button, live, post } from './elements';
 import { budgetPlan, rotationTime, span } from './studio-model';
 import { fuzzyScore } from './fuzzy';
-import { Minutes } from './sessions';
 
 const labels = ['All games', 'Favorites', 'Recent', 'Installed', 'Unplayed', 'Confirmed'];
 export function poolFor(app, source) {
@@ -360,7 +359,7 @@ export function Ribbon({ app }) {
       const field = document.querySelectorAll('.queue-editor .minute-input')[i];
       if (field) {
         if (field.disabled) {
-          const lock=field.closest('.duration-field')?.querySelector('.duration-lock');
+          const lock=field.closest('.entry')?.querySelector('.duration-lock');
           if(lock){lock.focus();lock.scrollIntoView({block:'nearest'})}
           return;
         }
@@ -371,7 +370,7 @@ export function Ribbon({ app }) {
     });
   };
   const [fold,setCollapsed]=useState(null);
-  const collapsed=fold??(window.innerHeight<730||count<2);
+  const collapsed=fold??false;
   let offset = 0;
   return (
     <section className={'ribbon'+(collapsed?' tape-shut':'')}>

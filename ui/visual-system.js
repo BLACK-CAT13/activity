@@ -121,3 +121,10 @@ function layoutSpan(w) {
   return clamp(Math.round(Number(w) || 6), 3, 12);
 }
 module.exports = { clamp, finite, validPercent, fmt, percent, secondary, gauge, themeVars, presets, ratio, parse, layoutSpan };
+
+// Apply the approved rose canvas to the new workspace on first use. The Player
+// keeps its saved palette. Explicit edits replace the initial workspace preset.
+module.exports.workspaceLook = (theme) =>
+  theme.mode === 'Dark' && !theme.workspaceColors
+    ? { ...theme, hue:345, surfaceHue:236, tint:20, cardTint:20, linkTint:true }
+    : theme;

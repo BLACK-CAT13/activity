@@ -13,7 +13,7 @@
     <SelfContained>true</SelfContained>
     <PublishTrimmed>false</PublishTrimmed>
     <PublishSingleFile>false</PublishSingleFile>
-    <Version>7.0.1</Version>
+    <Version>7.0.2</Version>
     <Company>BLACK CAT</Company>
     <Authors>BLACK CAT</Authors>
     <Copyright>Developed by BLACK CAT</Copyright>

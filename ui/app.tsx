@@ -1,27 +1,30 @@
 // Native WebView2 frontend. Standalone mode is a clearly labelled design preview.
 const React = window.React;
-const {Tools,ActivityData,restoreLibrary}=require('./discovery.tsx');
+const {Settings,Resources}=require('./tools-parity.tsx');
+const {Tools,restoreLibrary}=require('./discovery.tsx');
 const ReactDOM = window.ReactDOM;
 const R = React;
 const { Appearance } = require('./appearance.tsx');
-const { themeVars } = require('./visual-system.js');
+const { themeVars, workspaceLook } = require('./visual-system.js');
 const { fuzzyScore, normalize } = require('./fuzzy.js');
-const { Dashboard, ResourcePanel, FullResources } = require('./dashboard.tsx');
-const { RotationSide, SavedQueues, NotesPage } = require('./workspace-tools.tsx');
-const { Timing, RandomTimes } = require('./queue-options.tsx');
+const { Dashboard, ResourcePanel } = require('./dashboard.tsx');
+const { NotesPage } = require('./workspace-tools.tsx');
+const { Rotation } = require('./rotation.tsx');
 const { cleanOrder, emptyNote } = require('./workspace-model.js');
 const Fragment = ({ children }) => children;
 const { Icon, Button, Art, live, post, artCache, artPending, artListeners } = require('./elements.tsx');
-const { SessionBar, SessionHero, Weekly, Minutes, Budget } = require('./sessions.tsx');
-const { GameTiles, Detail, History, SavedViews, QuickPlay } = require('./collection.tsx');
+const { SessionHero, Weekly, Minutes } = require('./sessions.tsx');
+import {Library,LibraryDetail} from './library';
+const { Detail, History, QuickPlay } = require('./collection.tsx');
 const { noteChanged, recoverNote, span, rotationTime } = require('./studio-model.js');
 const { setShelf } = require('./covers.tsx');
 const { loadCovers } = require('./cover-store.tsx');
 const { CoverEditor } = require('./cover-editor.tsx');
 const { PlayRoom } = require('./player-room.tsx');
 const { Studio, MiniPlayer } = require('./desk.tsx');
+import { StudioHome, StudioHeader, CompactBar } from './studio-home';
 const { Mast, Home } = require('./console.tsx');
-const { Ribbon, QuickMix, QueueTray } = require('./planner.tsx');
+const { QuickMix } = require('./planner.tsx');
 const draftKey = live ? 'activity-note-draft-v1' : 'activity-demo-draft-v1';
 let games = [
   {
@@ -55,6 +58,7 @@ const types = ['Free to play', 'Single-player', 'Multiplayer', 'Installed (Steam
 
 const defaults = {
   mode: 'Dark',
+  ambient: true, shape: 'Square', workspaceColors: false,
   hue: 196,
   artStyle: 'Game cover',
   playerCovers: 'Illustrated',
@@ -188,7 +192,7 @@ class App extends R.Component {
       pageSize: storage('gal-page-size', 48),
       pageJump: '1',
       genreFilter: storage('gal-genre', 'All genres'),
-      sortOrder: storage('gal-sort', 'Name A–Z'),
+      sortOrder: storage('gal-sort', 'Most played'),
       yearFilter: storage('gal-year', ''),
       hideFailed: storage('gal-hide-failed', false),
       selected: [],
@@ -221,6 +225,7 @@ class App extends R.Component {
       profilePending: false,
       rotationOrder: cleanOrder(storage('activity-rotation-tools', [])),
       sidebarMini: initialLook.sidebarMini,
+      noteLinks: storage('activity-note-links', {}),
       notes: live ? [] : storage('activity-preview-notes', []),
       notesReady: !live,
       notesError: '',
@@ -352,7 +357,7 @@ class App extends R.Component {
           const recovered = !this.draftRead ? recoverNote(storage(draftKey, null), m.notes || []) : null;
           this.draftRead = true;
           this.setState((s) => ({
-            notes: m.notes || [],
+            ...this.syncedNotes(s,m.notes||[]),
             notesReady: true,
             notesError: '',
             notePending: false,
@@ -418,6 +423,10 @@ class App extends R.Component {
     if(old.groups!==s.groups||old.aliases!==s.aliases||old.preferred!==s.preferred||old.librarySize!==s.librarySize||old.pinned!==s.pinned){
       try{for(const [k,val] of Object.entries({'groups':s.groups,'aliases':s.aliases,'preferred':s.preferred,'library-size':s.librarySize,'pins':s.pinned}))localStorage.setItem('activity-'+k,JSON.stringify(val))}
       catch{this.toast('Could not save library preferences. Check local storage.')}
+    }
+    if (old.noteLinks !== s.noteLinks) {
+      try {localStorage.setItem('activity-note-links',JSON.stringify(s.noteLinks))}
+      catch {this.toast('Could not save game links for notes')}
     }
     if (old.noteDraft !== s.noteDraft || (!old.notesReady && s.notesReady)) {
       try {
@@ -538,9 +547,24 @@ class App extends R.Component {
     this.setState({ profilePending: true, profileOp: op, profileTarget: payload.newName || payload.name });
     post(op, payload);
   };
-  noteAction = (op, payload) => {
+  // Link notes only after the host confirms their immutable IDs. Never infer links from note text.
+  syncedNotes = (s,notes) => {
+    const links={...s.noteLinks}, active=new Set(notes.map(n=>n.id));
+    for(const id of Object.keys(links))if(!active.has(id))delete links[id];
+    if(s.pendingLink){
+      const created=notes.filter(n=>!s.notes.some(old=>old.id===n.id));
+      const id=s.pendingLink.id||(created.length===1?created[0].id:null);
+      if(id&&active.has(id)){
+        if(s.pendingLink.game)links[id]=s.pendingLink.game;
+        else delete links[id];
+      }
+    }
+    return {notes,noteLinks:links,pendingLink:null};
+  };
+  noteAction = (op, {linkedGame,...payload}) => {
+    const pendingLink=op==='notesCreate'||op==='notesUpdate'?{id:payload.id,game:linkedGame??this.state.noteLinks[payload.id]}:null;
     if (live) {
-      this.setState({ notePending: true });
+      this.setState({ notePending: true, pendingLink });
       post(op, payload);
       return;
     }
@@ -557,7 +581,7 @@ class App extends R.Component {
       try {
         localStorage.setItem('activity-preview-notes', JSON.stringify(notes));
       } catch {}
-      return { notes, noteDraft: op === 'notesUpdate' ? item : emptyNote() };
+      return { ...this.syncedNotes({...s,pendingLink},notes), noteDraft: op === 'notesUpdate' ? item : emptyNote() };
     });
   };
   setRotationOrder = (order) => {
@@ -570,10 +594,13 @@ class App extends R.Component {
   toggleSidebar = () => this.setState((s) => ({ sidebarMini: !s.sidebarMini }));
   go = (page) =>
     this.setState({
-      page,
+      page: page === 'Studio' ? 'Overview' : page,
       tool:null,
       theater: false,
-      studio: false,
+      studio: page === 'Studio',
+      studioLayout: false,
+      openNote:null,
+      legacyDesk: false,
       playerSheet: null,
       board: false,
       editDashboard: false,
@@ -1076,16 +1103,20 @@ class App extends R.Component {
     const score = g=>needle&&normalize(s.aliases[g.appId||g.id]||'').includes(needle)?115:fuzzyScore(g,needle);
     const favorites = new Set(s.favorites),
       used = new Set(s.queue.map((x) => this.appId(x.id)));
-    const recent = new Map();
+    const recent = new Map(), hours = new Map(), month = new Set();
+    const since = Date.now() - 30 * 86400000;
     for (const r of s.records) {
       const key = r.appId || r.id;
       if (!recent.has(key)) recent.set(key, recent.size);
+      hours.set(key, (hours.get(key) || 0) + (r.hours || 0));
+      if (Date.parse((r.started || r.start || '').replace(' ', 'T')) >= since) month.add(key);
     }
     let list = games.filter(
       (g) =>
         (!s.collection||grouped.has(g.appId||g.id))&&(!favorite || favorites.has(g.id)) &&
         (!needle || score(g) > 0) &&
-        (s.filter === 'All games' || (s.filter === 'Favorites' && favorites.has(g.id)) || s.filter === g.status) &&
+        (s.filter === 'All games' || (s.filter === 'Installed' && g.installed) ||
+          (s.filter === 'Recent' && month.has(g.appId || g.id)) || (s.filter === 'Favorites' && favorites.has(g.id)) || s.filter === g.status) &&
         (s.gameType === 'All games' ||
           (s.gameType === 'Free to play' && g.free) ||
           (s.gameType === 'Single-player' && g.single) ||
@@ -1099,7 +1130,11 @@ class App extends R.Component {
           (g.genre || '').split(' · ').includes(s.genreFilter)) &&
         (!s.yearFilter || String(g.year) === s.yearFilter),
     );
-    if (s.sortOrder === 'Recent sessions')
+    if (s.sortOrder === 'Most played') {
+      const played = g => hours.get(g.appId || g.id) || 0;
+      list.sort((a,b) => (needle ? score(b) - score(a) : 0) || played(b) - played(a) ||
+        (a.rank || Infinity) - (b.rank || Infinity) || a.name.localeCompare(b.name));
+    } else if (s.sortOrder === 'Recent sessions')
       list = list
         .filter((g) => recent.has(g.appId || g.id))
         .sort((a, b) => recent.get(a.appId || a.id) - recent.get(b.appId || b.id));
@@ -1158,392 +1193,8 @@ class App extends R.Component {
     return this.titleCount;
   }
   library(favorite = false) {
-    const s = this.state,
-      list = this.filtered(favorite),
-      genres = this.genres || [...new Set(games.flatMap((g) => (g.genre || '').split(' · ').filter(Boolean)))].sort(),
-      maxPage = Math.max(1, Math.ceil(list.length / s.pageSize)),
-      page = Math.max(0, Math.min(maxPage - 1, s.pageIndex)),
-      highlighted=s.view==='Grid'&&!!s.search.trim()&&list.length>0&&list.length<=5,
-      pageList = list.slice(highlighted?1:page * s.pageSize, (page + 1) * s.pageSize),
-      changePage = (n) =>
-        this.setState({
-          pageIndex: Math.max(0, Math.min(maxPage - 1, n)),
-          pageJump: String(Math.max(1, Math.min(maxPage, n + 1))),
-        }),
-      reset = () =>
-        this.setState({
-          search: '',collection:'',
-          gameType: 'All games',
-          hideQueued: false,
-          filter: 'All games',
-          genreFilter: 'All genres',
-          yearFilter: '',
-          hideFailed: false,
-          sortOrder: 'Name A–Z',
-          pageIndex: 0,
-        });
-    return (
-      <Fragment>
-        {this.header(
-          favorite ? 'Favorites' : 'Library',
-          this.uniqueCount(list) + (list.length===1?' title':' titles'),
-          <div className="page-tools">
-            <Button icon="bookmark" onClick={()=>this.setState({tool:'collections'})}>Collections</Button>
-            <Button icon="check" onClick={()=>this.setState({tool:'health'})}>Game health</Button>
-            {live && (
-              <Button icon="disk" aria-expanded={s.steamOpen} onClick={() => this.setState({ steamOpen: !s.steamOpen })}>
-                Steam tools
-              </Button>
-            )}
-            <Button icon="refresh" onClick={() => (live ? post('refresh') : this.toast('Sample catalogue only'))}>
-              Refresh library
-            </Button>
-          </div>,
-        )}
-        <div className="library-toolbar">
-          <div className="search-box">
-            <Icon name="search" />
-            <input
-              id="game-search" maxLength={140} onKeyDown={e=>{if(e.key==='Enter'&&list.length&&s.search.trim())this.setState({detailId:list[0].id})}}
-              aria-label="Search games"
-              placeholder="Search titles, genres, publisher or paths"
-              value={s.search}
-              onChange={(e) => this.setState({ search: e.target.value, pageIndex: 0 })}
-            />
-            {s.search && (
-              <button
-                className="icon-btn"
-                aria-label="Clear search"
-                onClick={() => this.setState({ search: '', pageIndex: 0 })}
-              >
-                <Icon name="close" size={14} />
-              </button>
-            )}
-          </div>
-          <Button icon="sliders" aria-expanded={s.filtersOpen} onClick={() => this.setState({ filtersOpen: !s.filtersOpen })}>
-            Filters
-            {[
-              s.genreFilter !== 'All genres',
-              s.gameType !== 'All games',
-              !!s.yearFilter,
-              s.hideQueued,
-              s.hideFailed,
-              s.sortOrder !== 'Name A–Z',
-            ].filter(Boolean).length
-              ? ' · On'
-              : ''}
-          </Button>
-          <Button
-            icon="shuffle"
-            aria-expanded={s.randomOpen}
-            onClick={() => this.setState({ randomOpen: !s.randomOpen, pinRoll:[],randomPreview: null, randomMinutes: s.defaultMinutes })}
-          >
-            Random selection
-          </Button>
-          <div className="segmented">
-            {['Grid', 'List'].map((v) => (
-              <button
-                title={v + ' view'}
-                aria-label={v + ' view'}
-                key={v}
-                className={s.view === v ? 'selected' : ''}
-                onClick={() => this.setState({ view: v })}
-              >
-                <Icon name={v.toLowerCase()} size={17} />
-              </button>
-            ))}
-          </div>
-        </div>
-        <div className="filter-row">
-          <div className="filters">
-            {['All games', ...(favorite ? [] : ['Favorites']), 'Confirmed', 'Untested', 'Failed'].map((f) => (
-              <button
-                className={
-                  'filter ' + (s.filter === f || (favorite && f === 'All games' && s.filter === 'Favorites') ? 'selected' : '')
-                }
-                key={f}
-                onClick={() => this.setState({ filter: f, hideFailed: f === 'Failed' ? false : s.hideFailed, pageIndex: 0 })}
-              >
-                {favorite && f === 'All games' ? 'All favorites' : f}
-              </button>
-            ))}
-          </div>
-          <div className="selection-actions">
-            <select aria-label="Cover size" value={s.librarySize} onChange={e=>this.setState({librarySize:e.target.value})}>{['Small','Medium','Large'].map(v=><option value={v} key={v}>{v} covers</option>)}</select>
-            <button
-              className="text-button"
-              onClick={() => this.setState({ selected: [...new Set([...s.selected, ...pageList.map((g) => g.id)])] })}
-            >
-              Select page
-            </button>
-            <button
-              className="text-button"
-              onClick={() => {
-                const ids = this.unique(list).map((g) => g.id);
-                if (ids.length > 1000) return this.toast('Narrow filters to 1000 titles or fewer.');
-                this.setState({ selected: ids });
-              }}
-            >
-              Select filtered
-            </button>
-          </div>
-        </div>
-        {([s.collection,s.gameType!=='All games'&&s.gameType,s.genreFilter!=='All genres'&&s.genreFilter,s.yearFilter,s.hideFailed&&'Hide failed',s.hideQueued&&'Hide queued',s.sortOrder!=='Name A–Z'&&s.sortOrder].some(Boolean))&&<div className="active-search">{[s.collection,s.gameType!=='All games'&&s.gameType,s.genreFilter!=='All genres'&&s.genreFilter,s.yearFilter,s.hideFailed&&'Hide failed',s.hideQueued&&'Hide queued',s.sortOrder!=='Name A–Z'&&s.sortOrder].filter(Boolean).join('  ·  ')} <button className="text-button" onClick={reset}>Clear filters</button></div>}
-        {s.selected.length > 0 && (
-          <div className="bulk-strip">
-            <strong>{s.selected.length} selected</strong><Button icon="bookmark" onClick={()=>this.setState({tool:'collections'})}>Collect</Button>
-            <Button
-              disabled={s.queuePending}
-              kind="primary"
-              icon="plus"
-              onClick={() => this.bulkAdd(s.selected, s.defaultMinutes)}
-            >
-              Add selected ({s.selected.length})
-            </Button>
-            <Button onClick={() => this.setState({ selected: [] })}>Deselect</Button>
-          </div>
-        )}
-        {s.filtersOpen && (
-          <section className="panel filter-sheet">
-            <div className="discover-tools">
-              <label>
-                Genre{' '}
-                <select
-                  aria-label="Genre"
-                  value={s.genreFilter}
-                  onChange={(e) => this.setState({ genreFilter: e.target.value, pageIndex: 0 })}
-                >
-                  {['All genres', 'Uncategorized', ...genres].map((g) => (
-                    <option key={g}>{g}</option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                Sort{' '}
-                <select
-                  aria-label="Sort games"
-                  value={s.sortOrder}
-                  onChange={(e) => this.setState({ sortOrder: e.target.value, pageIndex: 0 })}
-                >
-                  {[
-                    'Name A–Z',
-                    'Recent sessions',
-                    'Popular (Steam)',
-                    'Trending (Steam)',
-                    'Top sellers (Steam)',
-                    'Critic score',
-                    'Newest',
-                  ].map((g) => (
-                    <option key={g}>{g}</option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                Type{' '}
-                <select aria-label="Game type" value={s.gameType} onChange={(e) => this.setState({ gameType: e.target.value })}>
-                  {['All games', ...types].map((g) => (
-                    <option key={g}>{g}</option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                Year{' '}
-                <input
-                  aria-label="Release year"
-                  placeholder="Any"
-                  type="number"
-                  min="1970"
-                  max="2100"
-                  value={s.yearFilter}
-                  onChange={(e) => this.setState({ yearFilter: e.target.value, pageIndex: 0 })}
-                />
-              </label>
-              <label className="inline-check">
-                <input
-                  type="checkbox"
-                  checked={s.hideFailed}
-                  onChange={(e) => this.setState({ hideFailed: e.target.checked, pageIndex: 0 })}
-                />{' '}
-                Hide failed
-              </label>
-              <label className="inline-check">
-                <input
-                  type="checkbox"
-                  checked={s.hideQueued}
-                  onChange={(e) => this.setState({ hideQueued: e.target.checked })}
-                />
-                Hide queued
-              </label>
-              <Button onClick={reset}>Reset</Button>
-            </div>
-            <SavedViews app={this} />
-          </section>
-        )}
-        {live && (s.steamOpen || s.metadataBusy) && (
-          <div className="metadata-note">
-            <span>{s.metadataStatus || 'Metadata not refreshed'} · Steam only; unknown titles remain uncategorized.</span>
-            <Button disabled={s.metadataBusy} onClick={() => post('metadata')}>
-              Load next metadata batch
-            </Button>
-            <Button disabled={s.metadataBusy} onClick={() => post('indexMetadata')}>
-              Index Steam metadata
-            </Button>
-            {s.metadataBusy && <Button onClick={() => post('stopMetadata')}>Stop indexing</Button>}
-            <Button onClick={() => post('charts')}>Refresh charts</Button>
-            <Button onClick={() => post('installed')}>Scan Steam library</Button>
-          </div>
-        )}
-        {s.randomOpen && (
-          <section className="panel random-panel">
-            <div className="panel-heading">
-              <h2>Random selection</h2>
-              <Button onClick={() => this.setState({ randomOpen: false, randomPreview: null })}>Close</Button>
-            </div>
-            <p className="section-copy">
-              Choose from the current filtered results, excluding titles already queued. No duplicate titles.
-            </p>
-            <div className="discover-tools">
-              <label>
-                Games{' '}
-                <input
-                  aria-label="Random game count"
-                  type="number"
-                  min="1"
-                  max="1000"
-                  value={s.randomCount}
-                  onChange={(e) => this.setState({ randomCount: e.target.value, randomPreview: null })}
-                />
-              </label>
-              <label>
-                Minutes each{' '}
-                <input
-                  aria-label="Random game duration"
-                  type="number"
-                  min="1"
-                  max="1440"
-                  value={s.randomMinutes}
-                  onChange={(e) => this.setState({ randomMinutes: e.target.value })}
-                />
-              </label>
-              <Button
-                disabled={!Number.isInteger(+s.randomCount) || +s.randomCount < 1 || +s.randomCount > 1000}
-                onClick={() => this.randomize(list)}
-              >
-                Preview selection
-              </Button>
-              <Button
-                kind="primary"
-                disabled={
-                  s.queuePending ||
-                  !s.randomPreview?.length ||
-                  !Number.isInteger(+s.randomMinutes) ||
-                  +s.randomMinutes < 1 ||
-                  +s.randomMinutes > 1440
-                }
-                onClick={() =>
-                  this.bulkAdd(s.randomPreview, Math.max(1, Math.min(1440, Math.floor(Number(s.randomMinutes) || 1))))
-                }
-              >
-                Add {s.randomPreview?.length || 0} games
-              </Button>
-            </div>
-            {s.randomPreview && (
-              <div className="random-results">
-                {s.randomPreview.length
-                  ? s.randomPreview.map((id) => (
-                      <div key={id}>
-                        {game(id).name}
-                        <button
-                          className="icon-btn" title="Keep on reroll" aria-label={'Pin '+game(id).name} aria-pressed={s.pinRoll.includes(id)} onClick={()=>this.setState({pinRoll:s.pinRoll.includes(id)?s.pinRoll.filter(i=>i!==id):[...s.pinRoll,id]})}><Icon name="bookmark" size={15}/></button>
-                        <button
-                          aria-label={'Exclude ' + game(id).name}
-                          className="icon-btn"
-                          onClick={() => this.setState((v) => ({ randomPreview: v.randomPreview.filter((x) => x !== id),pinRoll:v.pinRoll.filter(i=>i!==id) }))}
-                        >
-                          <Icon name="close" size={14} />
-                        </button>
-                      </div>
-                    ))
-                  : 'No eligible games in this pool.'}
-              </div>
-            )}
-          </section>
-        )}
-        {highlighted&&<div className="best-hit game-card"><button aria-label={'Details for '+list[0].name} draggable onDragStart={e=>e.dataTransfer.setData('application/x-activity-game',list[0].id)} onClick={()=>this.setState({detailId:list[0].id})}><Art id={list[0].id} illustrated/><span><small>Best match</small><b>{list[0].name}</b>{list[0].genre}</span></button>
-          <button className={'icon-btn favorite '+(s.favorites.includes(list[0].id)?'hearted':'')} aria-label={'Toggle favorite '+list[0].name} aria-pressed={s.favorites.includes(list[0].id)} onClick={()=>this.fav(list[0].id)}><Icon name="heart"/></button>
-          <Button icon="play" kind="primary" disabled={s.running||s.cleanupBlocked} onClick={()=>this.start(list[0].id)}>Start solo</Button>
-          <Button icon="queue" onClick={()=>s.queue.some(x=>this.appId(x.id)===this.appId(list[0].id))?this.go('Rotation'):this.add(list[0].id)}>{s.queue.some(x=>this.appId(x.id)===this.appId(list[0].id))?'View queue':'Queue game'}</Button></div>}
-
-        <GameTiles app={this} items={pageList} />
-        {highlighted&&list.length===1&&<div className="related-games"><h3 className="similar-caption">Similar games · outside search results</h3>{this.unique(games.filter(x=>this.appId(x.id)!==this.appId(list[0].id)&&((x.genre||'').split(' · ').some(t=>t&&(list[0].genre||'').split(' · ').includes(t))||x.publisher&&x.publisher===list[0].publisher))).slice(0,5).map(g=><button key={g.id} onClick={()=>this.setState({detailId:g.id})}><Art id={g.id} illustrated/><b>{g.name}</b></button>)}</div>}
-        {!list.length && (
-          <div className="panel empty">
-            <Icon name="search" size={30} />
-            <strong>No matching titles</strong>
-            <span>Try changing your filters or loading Steam metadata.</span>
-            <Button onClick={reset}>Reset filters</Button>
-          </div>
-        )}
-        <div className="pagination-bar">
-          <span className="small muted">
-            {list.length ? page * s.pageSize + 1 + '–' + Math.min((page + 1) * s.pageSize, list.length) : '0'} of {list.length}
-          </span>
-          <label>
-            Per page{' '}
-            <select
-              aria-label="Games per page"
-              value={s.pageSize}
-              onChange={(e) => this.setState({ pageSize: +e.target.value, pageIndex: 0, pageJump: '1' })}
-            >
-              {[12, 24, 48, 72, 96, 120, 240].map((n) => (
-                <option key={n}>{n}</option>
-              ))}
-            </select>
-          </label>
-          <Button disabled={page === 0} onClick={() => changePage(0)}>
-            First
-          </Button>
-          <Button disabled={page === 0} onClick={() => changePage(page - 1)}>
-            Previous
-          </Button>
-          <span className="small">
-            Page {page + 1} of {maxPage}
-          </span>
-          <Button disabled={page >= maxPage - 1} onClick={() => changePage(page + 1)}>
-            Next page
-          </Button>
-          <Button disabled={page >= maxPage - 1} onClick={() => changePage(maxPage - 1)}>
-            Last
-          </Button>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              changePage((Math.floor(Number(s.pageJump)) || 1) - 1);
-            }}
-          >
-            <label>
-              Go to{' '}
-              <input
-                aria-label="Go to page"
-                type="number"
-                min="1"
-                max={maxPage}
-                value={s.pageJump}
-                onChange={(e) => this.setState({ pageJump: e.target.value })}
-              />
-            </label>
-            <button className="btn">Go</button>
-          </form>
-        </div>
-        <p className="footnote">
-          {live
-            ? 'Compatibility is user-confirmed. Popular = Steam chart rank; trending = improved rank versus previous week. Chart coverage is not universal.'
-            : 'Sample catalogue only.'}
-        </p>
-      </Fragment>
-    );
+    return <Library app={this} favorite={favorite} />;
   }
-
   randomBounds() {
     const s = this.state,
       min = Number((s.randomDraft || {}).min ?? s.randomMin),
@@ -1575,338 +1226,13 @@ class App extends R.Component {
       }));
   }
   rotation() {
-    const s = this.state,
-      active = rotationTime(s).current;
-    const available = s.queue
-      .slice(active + 1)
-      .filter((x) => !x.locked && (!s.queueSearch || fuzzyScore(game(x.id), s.queueSearch)))
-      .map((x) => x.id);
-    return (
-      <Fragment>
-        {this.header(
-          'Rotation',
-          null,
-          <div className="page-tools">
-            <Button icon="mix" onClick={()=>this.setState({tool:'smart'})}>Smart rotation</Button>
-            <Button icon="shuffle" onClick={() => this.setState({ mixOpen: true })}>
-              Quick mix
-            </Button>
-            <Button icon="plus" kind="primary" onClick={() => this.go('Library')}>
-              Add games
-            </Button>
-          </div>,
-        )}
-        <Ribbon app={this} />
-        <div className="two-col rotation-layout">
-          <section className="panel queue-editor">
-            <div className="panel-heading">
-              <h2>Rotation queue</h2>
-              <span className="muted small">{s.queue.length} {s.queue.length===1?'title':'titles'}</span>
-            </div>
-            {(s.queue.length>1||s.rotation)&&<Budget app={this} game={game} />}
-            {!!(s.running||s.rotation||s.queue.length||s.canUndo||s.canRedo)&&<div className="section-actions">
-              {s.rotation||s.running ? (
-                <Button icon="pulse" onClick={() => this.go('Overview')}>
-                  View session
-                </Button>
-              ) : s.queue.length===1 ? (
-                <Button icon="play" kind="primary" disabled={s.startPending || s.cleanupBlocked} onClick={()=>this.start(s.queue[0].id)}>Start solo</Button>
-              ) : s.queue.length>1 && (
-                <Button
-                  icon="play"
-                  kind="primary"
-                  disabled={s.queue.length < 2 || (live && (s.running || s.startPending || s.cleanupBlocked))}
-                  onClick={this.rotate}
-                >
-                  {live ? 'Start rotation' : 'Preview rotation'}
-                </Button>
-              )}
-              {s.queue.length - active - 1 >= 2 && <Button
-                icon="shuffle"
-                onClick={() => (live ? post('shuffle') : this.setState((v) => ({ queue: v.queue.slice().reverse() })))}
-              >
-                Shuffle upcoming
-              </Button>}
-              <button className="icon-btn" aria-label="Undo" title="Undo" disabled={!s.canUndo} onClick={() => post('undo')}><Icon name="undo" size={17}/></button>
-              <button className="icon-btn" aria-label="Redo" title="Redo" disabled={!s.canRedo} onClick={() => post('redo')}><Icon name="redo" size={17}/></button>
-              {s.queue.length>1 && <button
-                className="icon-btn"
-                title="Clear queue"
-                aria-label="Clear queue"
-                disabled={!s.queue.length}
-                onClick={() => this.setState({ confirmClear: true })}
-              >
-                <Icon name="trash" />
-              </button>}
-            </div>}
-            {s.confirmClear && (
-              <div role="alert" className="profile-confirm">
-                <p>{s.rotation ? 'Remove all other games and finish after this one?' : 'Remove all games from the queue?'}</p>
-                <div className="profile-actions">
-                  <Button
-                    kind="danger"
-                    onClick={() => {
-                      if (live) post('clear', { revision: s.queueRevision });
-                      this.setState({ confirmClear: false, ...(!live ? { queue: [] } : {}) });
-                    }}
-                  >
-                    Confirm clear
-                  </Button>
-                  <Button onClick={() => this.setState({ confirmClear: false })}>Cancel</Button>
-                </div>
-              </div>
-            )}
-            {s.queue.length === 1 && !s.running && !s.rotation && (
-              <p className="section-copy">Solo play has no time limit. Add a second game to use rotation times.</p>
-            )}
-            {s.queue.length>1 && <div className="discover-tools">
-              <input
-                aria-label="Search queue"
-                placeholder="Search queue"
-                value={this.state.queueSearch}
-                onChange={(e) => this.setState({ queueSearch: e.target.value })}
-              />
-              <Button disabled={!available.length} onClick={() => this.setState({ queueSelected: available })}>
-                {s.queueSearch ? 'Select matches' : 'Select all'}
-              </Button>
-              {!!s.queueSelected.length && <Button onClick={() => this.setState({ queueSelected: [] })}>Deselect</Button>}
-            </div>}
-            {s.queue.length>1 && !!s.queueSelected.length && (
-              <div className="discover-tools">
-                <label>
-                  Minutes{' '}
-                  <input
-                    aria-label="Bulk minutes"
-                    type="number"
-                    min="1"
-                    max="1440"
-                    value={this.state.bulkMinutes}
-                    onChange={(e) => this.setState({ bulkMinutes: e.target.value })}
-                  />
-                </label>
-                <Button
-                  disabled={!Number.isInteger(+s.bulkMinutes) || +s.bulkMinutes < 1 || +s.bulkMinutes > 1440}
-                  onClick={() => {
-                    let ids = this.state.queueSelected,
-                      minutes = Math.max(1, Math.min(1440, Math.floor(Number(this.state.bulkMinutes) || 1)));
-                    if (live) post('bulkDuration', { ids, minutes });
-                    else this.setState((v) => ({ queue: v.queue.map((x) => (ids.includes(x.id) ? { ...x, minutes } : x)) }));
-                    this.setState({ queueSelected: [] });
-                  }}
-                >
-                  Set duration ({this.state.queueSelected.length})
-                </Button>
-              </div>
-            )}
-            {this.queueRows(true)}
-          </section>
-          <RotationSide
-            savedCount={s.profiles.length}
-            order={this.state.rotationOrder}
-            onOrder={this.setRotationOrder}
-            panels={{
-              preferences: <Timing app={this} />,
-              random: <RandomTimes app={this} />,
-              profiles: (
-                <SavedQueues state={this.state} onChange={(value) => this.setState(value)} onAction={this.profileAction} />
-              ),
-              help: (
-                <details className="queue-help"><summary><Icon name="info" size={16} />Queue guidance<Icon name="down" size={15}/></summary>
-                  <p>Default time applies to games without a custom duration. Randomize now changes only selected games, or all eligible games if none are selected. Locked and playing games keep their time.</p>
-                  <p>Each cycle randomizes when playback starts and on every repeat. Edits preserve the active timer. Clearing keeps the current game. Stop playback before loading a saved queue.</p>
-                </details>
-              ),
-            }}
-          />
-        </div>
-      </Fragment>
-    );
+    return <Rotation app={this} />;
   }
   history() {
     return <History app={this} />;
   }
   settings() {
-    const matches = (...values) =>
-      values
-        .join(' ')
-        .toLowerCase()
-        .includes((this.state.preferencesQuery || '').trim().toLowerCase());
-    let groups = [
-      [
-        'Application',
-        [
-          ['tray', 'Minimize to system tray', 'Keep the workspace available in the notification area.'],
-          ...(!live ? [['history', 'Keep local history', 'Store session records locally.']] : []),
-        ],
-      ],
-      [
-        'Monitoring',
-        [
-          ['discord', 'Discord monitoring', 'Monitor whether the desktop client is running.'],
-          ['real', 'Real-game monitoring', 'Observe genuine game sessions.'],
-          ['recovery', 'Automatic recovery', 'Handle unexpected worker termination.'],
-        ],
-      ],
-      ...(!live ? [['Data & appearance', [['art', 'Cache artwork', 'Keep artwork available offline.']]]] : []),
-    ];
-    return (
-      <Fragment>
-        {this.header(
-          'Settings',
-          'Activity ' + (this.state.appVersion || 'preview') + '  ·  Developed by BLACK CAT',
-          <div className="search-box preference-search">
-            <Icon name="search" />
-            <input
-              type="search"
-              aria-label="Search settings"
-              placeholder="Search settings"
-              value={this.state.preferencesQuery || ''}
-              onChange={(e) => this.setState({ preferencesQuery: e.target.value })}
-            />
-          </div>,
-        )}
-        <div className="settings-grid">
-          {groups
-            .filter(([title, rows]) => matches(title, rows.flat().join(' ')))
-            .map(([title, rows]) => (
-              <section className="panel" key={title}>
-                <h2>{title}</h2>
-                {rows.map(([key, label, desc]) => (
-                  <div className="setting-row" key={key}>
-                    <div>
-                      <strong>{label}</strong>
-                      <span>{desc}</span>
-                    </div>
-                    <button
-                      role="switch"
-                      aria-label={label}
-                      aria-checked={this.state.settings[key]}
-                      className={'switch ' + (this.state.settings[key] ? 'on' : '')}
-                      onClick={() => this.toggle(key)}
-                    />
-                  </div>
-                ))}
-              </section>
-            ))}
-          {live && matches('Real-game diagnostics monitoring check scan now') && (
-            <section className="panel">
-              <h2>Real-game diagnostics</h2>
-              <p className="section-copy">
-                {this.state.monitorKnown ? this.state.realGame || 'No confirmed game detected' : 'Monitoring status unknown'}
-              </p>
-              <p className="section-copy">
-                {this.state.monitorDetail || 'Waiting for scan'} · {this.state.lastMonitor || '—'}
-              </p>
-              {this.state.realGamePid > 0 && (
-                <p className="section-copy monitor-path">
-                  PID {this.state.realGamePid} · {this.state.realGamePath}
-                </p>
-              )}
-              <Button icon="refresh" onClick={() => post('scan')}>
-                Scan now
-              </Button>
-            </section>
-          )}
-          {live &&
-            !window.activityDemo &&
-            matches('Software updates check for updates release channel stable development beta') && (
-              <section className="panel">
-                <h2>Software updates</h2>
-                <p className="section-copy">
-                  Running Activity {this.state.appVersion}. Check the private repository for an approved release.
-                </p>
-                <div className="discover-tools">
-                  <label>
-                    Release channel{' '}
-                    <select
-                      aria-label="Release channel"
-                      value={this.state.updateChannel || 'stable'}
-                      disabled={this.state.updateStatus === 'checking'}
-                      onChange={(e) => {
-                        const updateChannel = e.target.value;
-                        this.setState({ updateChannel, updateStatus: '', updateMessage: '' });
-                        try {
-                          localStorage.setItem('activity-update-channel', JSON.stringify(updateChannel));
-                        } catch {
-                          this.toast('Channel changed for this session. Could not save the preference.');
-                        }
-                      }}
-                    >
-                      <option value="stable">Stable</option>
-                      <option value="beta">Beta</option>
-                      <option value="development">Development</option>
-                    </select>
-                  </label>
-                  <Button
-                    data-check-updates
-                    icon="refresh"
-                    disabled={!this.state.updateChannel || this.state.updateStatus === 'checking'}
-                    onClick={() => {
-                      this.setState({
-                        updateStatus: 'checking',
-                        updateMessage: 'Checking the ' + this.state.updateChannel + ' channel…',
-                      });
-                      post('checkUpdates', { channel: this.state.updateChannel });
-                    }}
-                  >
-                    {this.state.updateStatus === 'checking' ? 'Checking…' : 'Check for updates'}
-                  </Button>
-                  {this.state.updateStatus === 'available' && (
-                    <Button
-                      data-review-update
-                      kind="primary"
-                      onClick={() => {
-                        this.setState({ updateStatus: 'opening', updateMessage: 'Opening updater…' });
-                        post('reviewUpdate', { channel: this.state.updateChannel });
-                      }}
-                    >
-                      Review update
-                    </Button>
-                  )}
-                </div>
-                <div role="status" aria-live="polite" data-update-status={this.state.updateStatus}>
-                  {this.state.updateMessage && <p className="section-copy">{this.state.updateMessage}</p>}
-                </div>
-                <p className="footnote">
-                  {this.state.updateStatus === 'available'
-                    ? 'Building requires Node.js with npm and the .NET 10 SDK. You’ll confirm the build and installation separately.'
-                    : 'Requires Git for Windows with access to the private repository. Checking leaves your session running.'}
-                </p>
-              </section>
-            )}
-          {matches('Appearance home theme artwork font color accent text size spacing window frame compact navigation') && (
-            <section className="panel">
-              <h2>Appearance</h2>
-              <p className="section-copy">Change the theme, color, text size and spacing.</p>
-              <Button icon="palette" onClick={() => this.setState({ appearance: true })}>
-                Customize appearance
-              </Button>
-              <p className="footnote">
-                {live && !window.activityDemo
-                  ? 'Settings are saved locally. Artwork is cached automatically.'
-                  : 'Settings are saved for the design preview only.'}
-              </p>
-              <div className="setting-row">
-                <div>
-                  <strong>Compact navigation</strong>
-                  <span>Use icons for all pages.</span>
-                </div>
-                <button
-                  role="switch"
-                  aria-label="Compact navigation"
-                  aria-checked={!!this.state.sidebarMini}
-                  className={'switch ' + (this.state.sidebarMini ? 'on' : '')}
-                  onClick={this.toggleSidebar}
-                />
-              </div>
-            </section>
-          )}
-          {matches('Library collections backup restore export health artwork data')&&<ActivityData app={this}/>}
-          {this.state.checkpoint&&!this.state.running&&<section className="panel"><h2>Interrupted session</h2><Button onClick={()=>this.setState({tool:'recovery'})}>Review session</Button></section>}
-          <div className="settings-empty">No matching settings. Try “theme” or “updates”.</div>
-        </div>
-      </Fragment>
-    );
+    return <Settings app={this} />;
   }
   render() {
     const s = this.state,
@@ -1915,22 +1241,36 @@ class App extends R.Component {
         t.mode === 'Dark' ||
         t.mode === 'OLED' ||
         (t.mode === 'System' && window.matchMedia('(prefers-color-scheme:dark)').matches);
-    const vars = themeVars(t, dark);
+    const studioHome = s.page === 'Overview' && s.studio && !s.legacyDesk && !s.board && !s.theater;
+    const modern = studioHome || s.page !== 'Overview';
+    const libraryPage = s.page === 'Library' || s.page === 'Favorites';
+    const mode = dark ? (t.mode === 'OLED' ? 'OLED' : 'Dark') : 'Light';
+    const scope = ' prototype app new ' + mode + (t.density === 'Compact' ? ' compact' : '') + (t.motion ? '' : ' still');
+    const Region = modern && !libraryPage ? 'div' : React.Fragment;
+    const vars = themeVars(modern ? workspaceLook(t) : t, dark);
+    if (modern) Object.assign(vars, {
+      ...(t.font==='System'||t.font==='Inter'?{'--font':'Inter,"Segoe UI",sans-serif'}:{}),
+      '--header': vars['--canvas'], '--bg':vars['--canvas'], '--text':vars['--fg'],
+      '--active':vars['--soft'], '--control':'color-mix(in srgb,var(--soft) 54%,var(--surface))',
+      '--accentbg':vars['--accent-soft'], '--on':vars['--on-accent'], '--weak':vars['--muted'],
+    });
     if (t.font==='Arial'||t.font==='Georgia') vars['--display']=vars['--font'];
     const atHome = s.page === 'Overview' && !s.board,
       theater = atHome && s.theater;
     return (
       <div
         data-density={t.density}
-        data-screen={atHome ? (theater ? 'home' : s.studio ? 'studio' : 'play') : s.page}
+        data-screen={studioHome ? 'Studio' : atHome ? (theater ? 'home' : s.studio ? 'studio' : 'play') : s.page}
         data-compact={s.sidebarMini || undefined}
         data-mini={s.mini || undefined}
         className={'shell ' + (dark ? 'dark ' : 'light ') + (t.motion ? '' : 'no-motion')}
         style={vars}
       >
-        <Mast app={this} nav={nav} draft={noteChanged(s.noteDraft, s.notes)} />
+        {modern ? <div className={'workspaceTop'+scope} inert={!!s.mini}>
+          <StudioHeader app={this} draft={noteChanged(s.noteDraft, s.notes)} />
+        </div> : <Mast app={this} nav={nav} draft={noteChanged(s.noteDraft, s.notes)} />}
         {s.mini && <MiniPlayer app={this} />}
-        <div className="workspace" inert={!!s.mini}>
+        <div className={modern ? 'workspace studioFrame'+scope : 'workspace'} inert={!!s.mini}>
           <div className="stage">
             {(s.saveError || s.cleanupBlocked) && (
               <div className="attention" role="alert">
@@ -1941,16 +1281,17 @@ class App extends R.Component {
             <main
               key={s.page + (s.board ? '-board' : theater ? '-theater' : s.studio ? '-studio' : '')}
               data-page={s.page}
-              className="main"
+              className={modern ? 'main '+(libraryPage ? 'libraryHost' : s.running&&!studioHome?'workscroll withbar':'workscroll') : 'main'}
               onScroll={(e) => e.currentTarget.closest('.shell').classList.toggle('passed', e.currentTarget.scrollTop > 22)}
             >
+              <Region {...(modern && !libraryPage ? {className:'protoWorkspace page'+(studioHome ? 'Studio' : s.page)} : {})}>
               {s.page === 'Overview' ? (
                 s.board ? (
                   this.overview()
                 ) : theater ? (
                   <Home app={this} />
                 ) : s.studio ? (
-                  <Studio app={this} />
+                  studioHome ? <StudioHome app={this}/> : <Studio app={this} />
                 ) : (
                   <PlayRoom app={this} />
                 )
@@ -1963,36 +1304,25 @@ class App extends R.Component {
               ) : s.page === 'History' ? (
                 this.history()
               ) : s.page === 'Resources' ? (
-                <FullResources
-                  sample={s.resourceSample}
-                  history={s.resourceHistory}
-                  live={live}
-                  seconds={s.resourceSeconds}
-                  extended={s.extendedSensors}
-                  onExtended={(value) =>
-                    live ? post('extendedSensors', { value }) : this.setState({ extendedSensors: value })
-                  }
-                  onInterval={(seconds) =>
-                    live ? post('resourceInterval', { seconds }) : this.setState({ resourceSeconds: seconds })
-                  }
-                />
+                <Resources app={this} />
               ) : s.page === 'Notes' ? (
-                <NotesPage game={game} state={s} onChange={(value) => this.setState(value)} onAction={this.noteAction} />
+                <NotesPage game={game} games={games} state={s} onChange={(value) => this.setState(value)} onAction={this.noteAction} />
               ) : (
                 this.settings()
               )}
+              </Region>
+              {modern&&s.detailId&&byId.has(s.detailId)&&<LibraryDetail key={s.detailId} app={this} game={game(s.detailId)}/>}
             </main>
-            {['Library', 'Favorites'].includes(s.page) && <QueueTray app={this} />}
-            <SessionBar app={this} game={game} />
+            <CompactBar app={this} />
           </div>
         </div>
-        {s.detailId && byId.has(s.detailId) && <Detail app={this} g={game(s.detailId)} />}
+        {!modern && s.detailId && byId.has(s.detailId) && <Detail app={this} g={game(s.detailId)} />}
         {s.coverId && byId.has(s.coverId) && (
           <CoverEditor key={s.coverId} app={this} game={game(s.coverId)} close={() => this.setState({ coverId: null })} />
         )}
-        {s.tool&&<Tools app={this}/>}
+        {s.tool && (modern ? <div className={'toolHost'+scope}><Tools app={this}/></div> : <Tools app={this}/>)}
         {s.mixOpen && <QuickMix app={this} />}
-        {s.appearance && <Appearance app={this} defaults={defaults} previousLook={previousLook} previewLook={previewLook}/>}
+        {s.appearance && <Appearance scope={modern?scope:null} app={this} defaults={defaults} previousLook={previousLook} previewLook={previewLook}/>}
         {s.toast && (
           <div className="toast" role="status">
             <Icon name="info" />
