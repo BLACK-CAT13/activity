@@ -71,8 +71,7 @@ export function Mast({ app, nav, draft }) {
               title="Studio"
               aria-current={studio ? 'page' : undefined}
               onClick={() => {
-                app.go('Overview');
-                app.setState({ studio: true });
+                app.go('Studio');
               }}
             >
               <Icon name="studio" size={18} />

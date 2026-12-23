@@ -1,0 +1,36 @@
+.shell .main:is([data-page="Library"],[data-page="Favorites"]){padding:0;overflow:hidden;display:flex;flex-direction:column}
+.shell .main>.newpane.library-pane{margin:0;max-width:none;width:100%;height:100%}
+.prototype .library-pane .btn{min-height:0}
+.prototype .library-pane .scroll{min-width:0}
+.prototype .library-pane .art{object-fit:cover;display:block;overflow:hidden}
+.prototype .library-pane .filters.modal{display:flex;align-items:stretch;gap:0}
+.prototype .library-pane .saved-filters{flex-wrap:wrap}
+.prototype .library-pane .saved-filters form{flex-wrap:wrap}
+.prototype .library-pane .floating.bar{width:max-content;flex-wrap:wrap;justify-content:center}
+.prototype .library-pane .finder{min-width:0}
+.prototype .library-pane .pills{flex-wrap:wrap}
+.prototype .library-pane .pills button{white-space:normal}
+.prototype .library-pane .widein{width:100%}
+.prototype .library-pane .criteria{max-height:22vh;overflow:auto}
+.prototype .library-pane .finder {margin:0;width:auto}
+.prototype .library-pane .finder>svg {position:static}
+.prototype .library-pane .finder input#game-search{height:100%;border:none;outline:none;box-shadow:none;background:transparent;font-size:14px;font-weight:460;padding:0;color:var(--text)}
+.prototype .library-pane .love.hearted svg,.prototype .library-pane .hearted svg{fill:currentColor}
+.prototype .library-pane .controls input#game-search:focus-visible{outline:none}
+.prototype .library-pane .queueButton .thumb{box-sizing:border-box}
+.prototype .library-pane .finder .suggestions button{min-height:30px}
+.prototype .library-pane [draggable="true"]{-webkit-user-drag:element}
+.prototype .modal.details .feature .love.hearted svg{fill:currentColor}
+.prototype .modal.details .pills button{overflow-wrap:anywhere;white-space:normal;height:auto}
+.prototype .modal.details .linefield input{width:57%}
+.prototype .modal.details .inside .stats{display:flex;padding-inline:0;background:transparent}
+.prototype .modal.details .linefield code{word-break:break-word}
+.prototype .modal.details .feature{display:block;min-height:0;padding:0;margin:0;height:clamp(170px,30vh,265px)}
+.prototype .modal.details .feature .sleeve:is([data-cover="1"],[data-cover="4"],[data-cover="11"],[data-cover="13"],[data-cover="23"]){top:12%;transform:translate(-50%,-12%)}
+.prototype .modal.details .feature .sleeve:is([data-cover="0"],[data-cover="6"],[data-cover="7"],[data-cover="8"],[data-cover="15"],[data-cover="18"],[data-cover="21"]){top:76%;transform:translate(-50%,-76%)}
+.prototype .newpane .finder .suggestions{max-width:calc(100vw - 40px);overflow-wrap:anywhere}
+.prototype .library-pane .suggestions .pills button{height:auto}
+.prototype .modal.details .feature .artEdit{z-index:2}
+.prototype .library-pane .btn.quick,.prototype .library-pane .btn.love {flex-shrink:0}
+.prototype .library-pane .tile .caption .meta {display:block;text-overflow:ellipsis}
+.prototype .library-pane .tile .caption .meta i {margin-inline:6px}

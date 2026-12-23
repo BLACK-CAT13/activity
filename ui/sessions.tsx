@@ -279,14 +279,14 @@ function Weekly({ app }) {
 }
 
 // The user can clear the field to replace the value without racing the native one-second clock.
-function Minutes({ value, onCommit, label, disabled = false }) {
+function Minutes({ value, onCommit, label, disabled = false, className = "minute-input" }) {
   const [draft, setDraft] = useState(null);
   const skip = useRef(false);
   const invalid = draft != null && (!Number.isInteger(Number(draft)) || Number(draft) < 1 || Number(draft) > 1440);
   return (
     <input
       aria-label={label}
-      className="minute-input"
+      className={className}
       type="number"
       min="1"
       max="1440"
@@ -313,146 +313,79 @@ function Minutes({ value, onCommit, label, disabled = false }) {
     />
   );
 }
-function Budget({ app, game }) {
-  const s = app.state,
-    { current, rest, total } = rotationTime(s);
-  const [open, setOpen] = useState(false),
-    [draft, setDraft] = useState('120');
-  const [hover, setHover] = useState(null);
-  React.useEffect(()=>{
-    if(!open)return;
-    const close=e=>{if(e.key==='Escape'&&!e.defaultPrevented&&!document.querySelector('dialog[open]'))setOpen(false)};
-    document.addEventListener('keydown',close);
-    return ()=>document.removeEventListener('keydown',close);
-  },[open]);
+function Budget({ app, game, onClose }) {
+  const s = app.state, { current } = rotationTime(s);
+  const [draft, setDraft] = useState(() => String(s.queue.slice(current + 1).reduce((sum,q) => sum + q.minutes, 0)));
   const plan = budgetPlan(s.queue, current, Number(draft));
-  const items = open && plan.valid ? plan.entries : s.queue.slice(current + 1);
   const changedByRandom = !s.rotation && s.randomDurations;
-  const estimate = !s.paused && rest > 0 && !changedByRandom && (!s.running || s.rotation);
-  const finish = new Date(Date.now() + rest * 1000);
-  const clockLabel = finish.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
-  const endLabel =
-    finish.toDateString() === new Date().toDateString()
-      ? clockLabel
-      : finish.toLocaleDateString([], { month: 'short', day: 'numeric' }) + ' · ' + clockLabel;
-  if (!s.queue.length) return null;
   return (
-    <section className="budget">
-      <div className="budget-head">
-        <div>
-          <span className="overline">{s.rotation ? 'Left in this cycle' : 'Queue duration'}</span>
-          <strong>
-            {span(rest)}
-            {estimate && (
-              <small>
-                {s.rotation ? ' · Cycle ends ' : ' · If started now, ends '}
-                {endLabel}
-              </small>
-            )}
-          </strong>
-        </div>
-        <Button
-          icon="clock"
-          disabled={!open && !plan.count}
-          title={open ? 'Close planner' : plan.count ? 'Distribute minutes' : 'No unlocked upcoming games'}
-          aria-expanded={open}
-          onClick={() => setOpen(!open)}
-        >
-          {open ? 'Close planner' : 'Fit to time'}
-        </Button>
-      </div>
-      {items.length > 0 && (
-        <div className="timeline" onMouseLeave={() => setHover(null)}>
-          {items.map((item, i) => (
-            <i
-              key={item.id}
-              className={item.locked ? 'fixed' : ''}
-              onMouseEnter={() => setHover(i)}
-              title={game(item.id).name + ' · ' + item.minutes + ' min'}
-              style={{ flexGrow: item.minutes, '--tone': (i * 37) % 85 }}
-            />
-          ))}
-        </div>
-      )}
-      <p className="small muted">
-        {items[hover]
-          ? game(items[hover].id).name + ' · ' + items[hover].minutes + ' min'
-          : changedByRandom
-            ? 'Start times will change when durations are randomized.'
-            : s.rotation
-              ? 'Upcoming games only · ' + span(total) + ' full cycle'
-              : s.queue.length + ' games · ' + (s.repeat ? 'Repeat on' : 'One cycle')}
+    <div className="plan-details">
+      <p>
+        {s.rotation ? 'Split time across upcoming games only.' : 'Split time across this queue.'} Locked durations count
+        toward the total.
       </p>
-      {open && (
-        <div className="plan-details">
-          <p>
-            {s.rotation ? 'Split time across upcoming games only.' : 'Split time across this queue.'} Locked durations count
-            toward the total.
-          </p>
-          {changedByRandom ? (
-            <Button onClick={() => app.randomConfig(false, s.rerollDurations)}>Turn off randomize on start</Button>
-          ) : (
-            <>
-              <div className="budget-options">
-                <input
-                  type="number"
-                  aria-label="Time budget in minutes"
-                  value={draft}
-                  min={plan.min}
-                  max={plan.max}
-                  onChange={(e) => setDraft(e.target.value)}
-                />{' '}
-                min
-                {[60, 120, 180, 240].map((n) => (
-                  <button key={n} className={'filter ' + (+draft === n ? 'selected' : '')} onClick={() => setDraft(String(n))}>
-                    {n / 60}h
-                  </button>
-                ))}
-              </div>
-              <span role="status">
-                {!plan.count
-                  ? (current + 1 >= s.queue.length ? 'No upcoming games.' : 'Unlock at least one upcoming game.')
-                  : plan.valid
-                    ? plan.count +
-                      ' unlocked · ' +
-                      plan.each +
-                      (plan.extra ? '–' + (plan.each + 1) : '') +
-                      ' min each · ' +
-                      plan.fixed +
-                      ' min locked'
-                    : 'Enter ' + plan.min + '–' + plan.max + ' whole minutes.'}
-              </span>
-              {plan.valid && (
-                <div className="plan-preview">
-                  {plan.entries.map((x) => (
-                    <div key={x.id}>
-                      <span>{game(x.id).name}</span>
-                      <b>
-                        {x.locked ? 'Locked · ' : ''}
-                        {x.minutes} min
-                      </b>
-                    </div>
-                  ))}
+      {changedByRandom ? (
+        <Button onClick={() => app.randomConfig(false, s.rerollDurations)}>Turn off randomize on start</Button>
+      ) : (
+        <>
+          <div className="budget-options">
+            <input
+              type="number"
+              aria-label="Time budget in minutes"
+              value={draft}
+              min={plan.min}
+              max={plan.max}
+              onChange={(e) => setDraft(e.target.value)}
+            />{' '}
+            min
+            {[60, 120, 180, 240].map((n) => (
+              <button key={n} className={'filter ' + (+draft === n ? 'selected' : '')} onClick={() => setDraft(String(n))}>
+                {n / 60}h
+              </button>
+            ))}
+          </div>
+          <span role="status">
+            {!plan.count
+              ? (current + 1 >= s.queue.length ? 'No upcoming games.' : 'Unlock at least one upcoming game.')
+              : plan.valid
+                ? plan.count +
+                  ' unlocked · ' +
+                  plan.each +
+                  (plan.extra ? '–' + (plan.each + 1) : '') +
+                  ' min each · ' +
+                  plan.fixed +
+                  ' min locked'
+                : 'Enter ' + plan.min + '–' + plan.max + ' whole minutes.'}
+          </span>
+          {plan.valid && (
+            <div className="plan-preview">
+              {plan.entries.map((x) => (
+                <div key={x.id}>
+                  <span>{game(x.id).name}</span>
+                  <b>
+                    {x.locked ? 'Locked · ' : ''}
+                    {x.minutes} min
+                  </b>
                 </div>
-              )}
-              <Button
-                kind="primary"
-                disabled={!plan.valid || s.queuePending}
-                onClick={() => {
-                  if (live) {
-                    app.setState({ queuePending: true });
-                    post('fitQueue', { revision: s.queueRevision, activeId: s.activeQueueId || '', minutes: Number(draft) });
-                  } else app.setState({ queue: [...s.queue.slice(0, current + 1), ...plan.entries] });
-                  setOpen(false);
-                }}
-              >
-                Apply time budget
-              </Button>
-            </>
+              ))}
+            </div>
           )}
-        </div>
+          <Button
+            kind="primary"
+            disabled={!plan.valid || s.queuePending}
+            onClick={() => {
+              if (live) {
+                app.setState({ queuePending: true });
+                post('fitQueue', { revision: s.queueRevision, activeId: s.activeQueueId || '', minutes: Number(draft) });
+              } else app.setState({ queue: [...s.queue.slice(0, current + 1), ...plan.entries] });
+              onClose();
+            }}
+          >
+            Apply time budget
+          </Button>
+        </>
       )}
-    </section>
+    </div>
   );
 }
 module.exports = { timerStatus, Transport, pauseText, SessionHero, SessionBar, Weekly, Minutes, Budget };

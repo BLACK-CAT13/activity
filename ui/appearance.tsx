@@ -1,6 +1,7 @@
 import React,{useState,useRef,useLayoutEffect} from 'react';
-import {Icon} from './elements';
-import {themeVars,presets} from './visual-system';
+import {Icon,Art} from './elements';
+import {Choices,Toggle,Drawer} from './tools-parity';
+import {themeVars,presets,workspaceLook} from './visual-system';
 
 function ColorPicker({value, surface, change}){
   const drag=(e)=>{
@@ -55,7 +56,7 @@ function Setting({name,value,options,change}){
     </select>
   </label>
 }
-export function Appearance({app,defaults,previousLook,previewLook}){
+function PlayerAppearance({app,defaults,previousLook,previewLook}){
   const s=app.state, t=s.theme, modal=useRef(null);
   const [tab,setTab]=useState(s.theater||previousLook?'Player':'Colors');
   const [target,setTarget]=useState('Accent');
@@ -178,4 +179,68 @@ export function Appearance({app,defaults,previousLook,previewLook}){
       <button className="btn primary" onClick={close}>Done</button>
     </div>
   </dialog>
+}
+
+// Player retains its existing artwork controls. The workspace uses the approved two-wheel drawer.
+export function Appearance({scope,...props}){
+  return scope?<div className={'appearanceHost'+scope}><WorkspaceAppearance {...props}/></div>:<PlayerAppearance {...props}/>
+}
+function WorkspaceAppearance({app,defaults}){
+  const s=app.state,t=workspaceLook(s.theme);
+  const [initial]=useState(()=>({theme:s.theme,librarySize:s.librarySize,sidebarMini:s.sidebarMini}));
+  const [tab,choose]=useState('Colors');
+  const set=patch=>app.setState(st=>({theme:{...workspaceLook(st.theme),workspaceColors:true,...patch}}));
+  const oled=t.mode==='OLED',dark=t.mode==='Dark'||oled||(t.mode==='System'&&matchMedia('(prefers-color-scheme: dark)').matches);
+  const colors=themeVars(t,dark),close=()=>app.setState({appearance:false});
+  const range=(label,key,min=0,max=100,step=1)=><label className="range">
+    <span className="spread"><b>{label}</b><small>{t[key]}%</small></span>
+    <input type="range" aria-label={label} value={t[key]} min={min} max={max} step={step} onChange={e=>set({[key]:+e.target.value})}/>
+  </label>;
+  const preview=s.current||s.queue[0]?.id||app.games()[0]?.id;
+  return <Drawer title="Appearance" kind="look" closeLabel="Close appearance" close={close}
+    footer={<>
+      <button className="btn flat" onClick={()=>app.setState({theme:{...defaults},librarySize:'Medium',sidebarMini:false})}>Defaults</button>
+      <button className="btn secondary" onClick={()=>app.setState(initial)}>Revert</button>
+      <button className="btn primary" onClick={close}>Done</button>
+    </>}>
+    <Choices label="Appearance sections" value={tab} set={choose} all={['Colors','Player','Interface']}/>
+    {s.lookError&&<p className="warn" role="alert">Could not save appearance</p>}
+    {tab==='Colors'?<>
+      <div className="colorsample">{[['Background','--canvas'],['Card','--surface'],['Accent','--accent-solid']].map(([label,key])=>
+        <div key={key}><small>{label}</small><b>{colors[key]}</b></div>)}</div>
+      <Choices label="Theme" value={t.mode} set={mode=>set({mode,...(mode==='OLED'?{linkTint:false,cardTint:t.linkTint?t.tint:t.cardTint}:{})})}
+        all={['System','Light','Dark','OLED']}/>
+      <ColorPicker value={t.hue} change={hue=>set({hue})}/>
+      <hr/>
+      <ColorPicker surface value={t.surfaceHue??t.hue} change={surfaceHue=>set({surfaceHue,...(oled?{cardTint:t.cardTint||35,linkTint:false}:{tint:t.tint||35,...(!t.cardTint&&!t.linkTint?{cardTint:35}:{})})})}/>
+      {!oled?<>{range('Background tint','tint')}<Toggle title="Match card tint" value={t.linkTint} change={linkTint=>set({linkTint,cardTint:t.tint})}/></>
+        :<p>OLED keeps the background pure black. Card tint remains adjustable.</p>}
+      {(!t.linkTint||oled)&&range('Card tint','cardTint')}
+      <h3>Presets</h3>
+      <div className="pills colorProfiles">{[{name:'Rose',mode:'Dark',hue:345,surfaceHue:236,tint:20,cardTint:20},
+        {name:'Iris',mode:'Dark',hue:258,surfaceHue:236,tint:20,cardTint:20},...presets].map(({name,...palette})=>
+        <button key={name} aria-label={name==='OLED'?'OLED preset':name} onClick={()=>set({...palette,linkTint:palette.mode!=='OLED'&&palette.cardTint===palette.tint})}>
+          <i style={{background:'hsl('+palette.hue+',76%,60%)'}}/>{name}
+        </button>)}
+      </div>
+      <Toggle title="Match surface hue to accent" value={t.surfaceHue==null} change={match=>set({surfaceHue:match?null:t.hue})}/>
+    </>:tab==='Player'?<>
+      {preview&&<div className={'demoArt '+(t.ambient?'lit':'')}><span className={'portrait '+t.shape}><Art id={preview}/></span></div>}
+      <h3>Studio cover shape</h3>
+      <Choices value={t.shape} set={shape=>set({shape})} all={['Square','Rounded','Circle']}/>
+      <Toggle title="Artwork glow" hint="Use the cover colors in Studio." value={t.ambient} change={ambient=>set({ambient})}/>
+      <h3>Player covers</h3>
+      <Choices value={t.playerCovers} set={playerCovers=>set({playerCovers})} all={['Illustrated','Originals']}/>
+      <h3>Home artwork</h3>
+      <Choices value={t.artStyle} set={artStyle=>set({artStyle})} all={['Summit','Game cover','Minimal']}/>
+    </>:<>
+      <h3>Interface font</h3><Choices value={t.font==='System'?'Inter':t.font} set={font=>set({font:font==='Inter'?'System':font})} all={['Inter','Arial','Georgia']}/>
+      {range('Text size','text',90,120,5)}
+      <h3>Library cover size</h3><Choices value={s.librarySize} set={librarySize=>app.setState({librarySize})} all={['Small','Medium','Large']}/>
+      <Toggle title="Compact spacing" value={t.density==='Compact'} change={compact=>set({density:compact?'Compact':'Comfortable'})}/>
+      <Toggle title="Motion effects" value={t.motion} change={motion=>set({motion})}/>
+      <Setting name="Resource colors" value={t.resourcePalette} options={[[ 'individual','Distinct colors'],['accent','Match accent'],['soft','Soft tones']]} change={resourcePalette=>set({resourcePalette})}/>
+      <Setting name="Window frame" value={t.chrome} options={[[ 'integrated','Integrated'],['native','Native Windows']]} change={chrome=>set({chrome})}/>
+    </>}
+  </Drawer>
 }

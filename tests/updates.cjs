@@ -12,7 +12,10 @@ const assert = require('node:assert/strict');
     page.on('pageerror', (err) => errors.push(err.message));
     await page.addInitScript({ path: path.resolve(__dirname, 'desktop-fixture.js') });
     await page.goto(pathToFileURL(path.resolve(process.argv[2] || path.join(__dirname, '../ui'), 'index.html')).href);
-    const settings = () => page.getByRole('button', { name: 'Settings', exact: true }).click();
+    const settings = async (p=page) => {
+      await p.getByRole('button', {name:'Settings',exact:true}).click();
+      await p.getByRole('button', {name:'Software updates',exact:true}).click();
+    };
     const channel = page.getByLabel('Release channel', { exact: true });
     const check = page.locator('[data-check-updates]');
     const review = page.locator('[data-review-update]');
@@ -56,7 +59,7 @@ const assert = require('node:assert/strict');
     const fixtureScript = require('node:fs').readFileSync(path.resolve(__dirname, 'desktop-fixture.js'), 'utf8');
     await beta.addInitScript({ content: fixtureScript + "\nwindow.fixture.s.appVersion = '7.0.0-beta.1';" });
     await beta.goto(page.url());
-    await beta.getByRole('button', { name: 'Settings', exact: true }).click();
+    await settings(beta);
     assert.equal(await beta.getByLabel('Release channel', { exact: true }).inputValue(), 'beta');
     await beta.close();
     console.log(

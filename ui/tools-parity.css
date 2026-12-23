@@ -1,0 +1,27 @@
+.prototype .creator {line-height:1.7; margin:19px 12px; font-size:11px}
+.prototype .settingPage>.noMatch:not(h2 + .noMatch){display:none}
+.prototype .settingPage>.panel {padding:0;border:none;background:transparent}
+.prototype .nativeDiagnostics {border-top:1px solid var(--softline);padding-top:18px}
+.prototype .settingPage .section-copy,.prototype .settingPage .footnote {margin-block:12px;line-height:1.5}
+.prototype .settingPage .discover-tools {display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.prototype .toolSearch {font-size:13px;width:205px;max-width:34vw}
+.prototype .historyTotals,.prototype .noteStatus,.prototype .confirmNote .flex,.prototype .historyTotals .flex {margin-top:15px}
+.prototype .historyTotals .btn {margin-block:8px}
+.prototype .confirmNote {width:100%}
+.prototype .editor .stamp-note {width:100%;margin-block:10px;padding-block:6px}
+.prototype .editor .stamp-note .art {height:30px;width:30px;border-radius:6px;flex:none}
+.prototype .editor .stamp-note span {min-width:0;overflow:hidden;text-overflow:ellipsis}
+.prototype .editor .stamp-note b {margin-left:auto}
+.prototype .editor .field>textarea {height:auto;resize:vertical}
+.prototype .logrow>span:not(.two),.prototype .logrow>small {overflow:hidden;text-overflow:ellipsis}
+.prototype .htools select {max-width:30vw}
+.prototype .sensorDetails>.resource-page {margin-top:20px;color:var(--text)}
+.prototype .sensorDetails .resource-page .panel {padding:var(--in)}
+.prototype .sensorDetails[open] summary,.prototype .historyTotals[open] summary {color:var(--accent)}
+.prototype #export-json {width:100%}
+.prototype.appearanceHost {position:absolute;inset:0;width:0;height:0}
+.prototype .look .look-row {display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:14px}
+.prototype .look .swatches,.prototype .look .colorProfiles {display:flex;flex-wrap:wrap}
+.prototype .look .colorProfiles {margin-bottom:15px}
+.prototype .logrow .thumb>.art,.prototype .noteTile .thumb>.art,.prototype .demoArt .portrait>.art {width:100%;height:100%;object-fit:cover}
+.prototype .plotgrid .chart {height:auto;width:auto}

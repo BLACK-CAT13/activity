@@ -46,6 +46,10 @@ const genreSets = [
   [/shoot|fps|action/i, [1, 9, 10, 12, 13, 25, 28]],
   [/puzzle|platform/i, [2, 10, 17, 18, 19, 20, 24, 30]],
 ];
+// Prefer the reference illustrations only for titles they were drawn for.
+// Preserve native artwork for the rest of the catalogue and all user overrides.
+const illustratedTitles = /^(?:elden ring|cyberpunk 2077|hollow knight|baldur.s gate 3|hades(?: ii| 2)?|red dead redemption 2|forza horizon 5|outer wilds|stardew valley|call of duty|portal 2|disco elysium|control|sifu|horizon zero dawn|stray|the witcher 3|dead cells|ori and|tunic|celeste|journey|death stranding|lies of p|limbo|fallout 4|inside|risk of rain 2|ghostrunner|sekiro|terraria|grand theft auto v)\b/i;
+export const hasPrototypeArt = g => illustratedTitles.test(g?.name?.normalize('NFKC').trim() || '');
 function illustration(g) {
   const name = String(g.name || '')
     .normalize('NFKC')
@@ -85,3 +89,4 @@ export function Sleeve({ id, seed, index }) {
     />
   );
 }
+export const coverIndex = id => shelf.get(id);
